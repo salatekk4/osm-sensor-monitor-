@@ -1,10 +1,14 @@
 package ru.miet.osmsensors;
 
 import java.util.List;
+import java.awt.GraphicsEnvironment;
+import java.util.NoSuchElementException;
+import javax.swing.SwingUtilities;
 import java.io.IOException;
 
 import ru.miet.osmsensors.model.*;
 import ru.miet.osmsensors.view.ConsoleView;
+import ru.miet.osmsensors.view.GuiView;
 import ru.miet.osmsensors.controller.AppController;
 import ru.miet.osmsensors.controller.AppLogger;
 import ru.miet.osmsensors.controller.AppConfig;
@@ -85,26 +89,35 @@ public class Main {
         SensorFileRepository fileRepository = new SensorFileRepository(Paths.get(config.getDbfile()));
         AppController controller = new AppController(storage, view, logger, fileRepository, config);
 
-        boolean loggedIn = guiMode ? GuiController.askLogin(controller::checkCredentials, AppController.getMaxLoginAttempts()) : controller.login();
-        if (!loggedIn) {
+        if (guiMode) {
+            if (GraphicsEnvironment.isHeadless()) {
+                System.err.println("Для GUI нужен рабочий стол. Для запуска в терминале используйте --console.");
+                return;
+            }
+            if (demoMode) System.out.println("--demo заполняет только консольный режим.");
+            SwingUtilities.invokeLater(() -> {
+                if (GuiView.askLogin(config::checkCredentials, AppConfig.MAX_LOGIN_ATTEMPTS)) {
+                    logger.logInfo("Старт GUI. Пользователь: " + config.getLogin());
+                    new GuiController(storage, fileRepository, logger).start();
+                    if (config.isAutotests()) new Thread(controller::runAutoTests, "console-self-tests").start();
+                }
+            });
             return;
         }
 
-        if (config.isAutotests()) {
-            controller.runAutoTests();
-        }
-        if (demoMode && guiMode) {
-            System.out.println("--demo нужен только для консоли (--console): в окне датчики создаются кнопкой «Сгенерировать новые».");
-        } else if (demoMode) {
-            controller.initDefaultData(Math.min(limit, DEFAULT_DEMO_COUNT));
-            demonstrateEqualsAndHashCode(storage);
-        }
-        if (guiMode) {
-            new GuiController(storage, fileRepository, logger).start();
-        } else {
+        try {
+            if (!controller.login()) return;
+            if (config.isAutotests()) controller.runAutoTests();
+            if (demoMode) {
+                controller.initDefaultData(Math.min(storage.getCapacity(), DEFAULT_DEMO_COUNT));
+                demonstrateEqualsAndHashCode(storage);
+            }
             controller.startInteractiveLoop();
+        } catch (NoSuchElementException e) {
+            view.printMessage("Ввод завершён. Выход из программы.");
         }
     }
+
     private static void runBenchmark() {
         System.out.println("Режим --benchmark: эксперимент ArrayList vs LinkedList (может занять несколько секунд)...");
 

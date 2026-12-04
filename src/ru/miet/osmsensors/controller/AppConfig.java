@@ -6,8 +6,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
+import java.util.Locale;
+import java.nio.file.InvalidPathException;
 
 public class AppConfig {
+    public static final int MAX_LOGIN_ATTEMPTS = 3;
     public static final String GROUP_ROOT = "root";
     public static final String GROUP_USER = "user";
     private static final String DEFAULT_DB_FILE = "sensors.csv";
@@ -35,7 +38,11 @@ public class AppConfig {
 
         Properties props = new Properties();
         try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-            props.load(reader);
+            try {
+                props.load(reader);
+            } catch (IllegalArgumentException e) {
+                throw new IOException("Некорректный формат файла настроек", e);
+            }
         }
 
         String login = props.getProperty("login", "").trim();
@@ -44,7 +51,7 @@ public class AppConfig {
             throw new IOException("В файле настроек не заданы login и password");
         }
 
-        String group = props.getProperty("group", GROUP_USER).trim().toLowerCase();
+        String group = props.getProperty("group", GROUP_USER).trim().toLowerCase(Locale.ROOT);
         if(!group.equals(GROUP_ROOT) && !group.equals(GROUP_USER)) {
             throw new IOException("group должен быть root или user а указано: " + group);
         }
@@ -53,11 +60,20 @@ public class AppConfig {
         boolean autotests = Boolean.parseBoolean(props.getProperty("autotests", "false").trim());
         String dbfile = props.getProperty("dbfile", DEFAULT_DB_FILE).trim();
 
+        if (dbfile.isEmpty()) throw new IOException("Путь dbfile не может быть пустым");
+        try {
+            Path.of(dbfile);
+        } catch (InvalidPathException e) {
+            throw new IOException("Некорректный путь dbfile", e);
+        }
+
         return new AppConfig(login, password, group, debug, autotests, dbfile);
     }
 
     public String getLogin() {return login;}
-    public String getPassword() {return password;}
+    public boolean checkCredentials(String enteredLogin, String enteredPassword) {
+        return login.equals(enteredLogin) && password.equals(enteredPassword);
+    }
     public String getGroup() {return group;}
     public boolean isRoot() {return GROUP_ROOT.equals(group);}
 
