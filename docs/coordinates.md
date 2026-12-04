@@ -1,27 +1,17 @@
-# Geographic coordinate contract (first migration stage)
+# Координаты датчиков
 
-Geographic data uses WGS84 decimal degrees. Legacy argument and CSV column order is x=longitude, y=latitude. GeoPosition constructor order is explicitly latitude, longitude. Radius is in metres. Prefer GeoPosition at new geographic boundaries.
+| Граница | Порядок и единицы |
+| --- | --- |
+| `Sensor(x, y, radius)`, `getX()`, `getY()` | Долгота, широта, радиус в метрах |
+| CSV `id,type,x,y,radius,value,status` | Долгота перед широтой, радиус в метрах |
+| `GeoPosition(latitude, longitude)` и адаптер JXMapViewer2 | Широта перед долготой |
+| Таблица и форма Swing | Широта перед долготой. Форма передаёт поля модели по именам |
+| Консоль | Сначала долгота X, затем широта Y |
 
-SensorValidator keeps its existing signatures and error keys X/Y. It now validates longitude [-180,180], latitude [-90,90], finite numeric fields and nonnegative radius. createSensor validates input itself. ID zero remains allowed for compatibility. GeoPosition is immutable and validates its constructor.
+Модель допускает конечную долготу от −180° до 180° и широту от −90° до 90° включительно. Радиус может быть любым конечным неотрицательным числом. Те же проверки выполняются при создании и изменении датчика.
 
-Latitude at the poles is valid WGS84 data, but not supported by the usual Web Mercator tile map. GeoPosition.isWebMercatorSupported exposes this separately; the view must reject unsupported locations or report them, not silently change stored coordinates.
+OSM-подложка использует Web Mercator. Датчики с абсолютной широтой выше примерно 85,0511° остаются доступны в таблице, поиске и CSV. Их маркеры пропускаются. На карте положение и масштаб берутся из текущего `JXMapViewer`; окружность рассчитывается по локальному числу метров на пиксель. Для больших радиусов круг даёт приближённое отображение покрытия.
 
-## Not yet migrated
+`MapViewport` используется в учебной проверке плоской геометрии. Он приблизительно переводит метры в градусы с помощью постоянного масштаба. Географическая карта использует собственную проекцию JXMapViewer2.
 
-Sensor constructors/setters, SensorStorage and CSV loading still retain their existing behavior and can bypass SensorValidator. This commit does NOT establish validation on every write path. Use the validator or GeoPosition explicitly at geographic boundaries until the follow-up migration.
-
-Existing Sensor x/y APIs, CSV header and old demo data are not rewritten. Old planar coordinates must NOT be automatically relabelled as real-world locations, even when numbers happen to fall within valid ranges. Keep backups and supply explicitly verified geographic data. Old UI labels should be updated to Longitude / Latitude / Radius (m).
-
-MapViewport remains a PLANAR lab component. Do NOT pass longitude/latitude degrees and a radius in metres to its fitTo/toRenderData methods: it adds radius directly to coordinate values. Geographic rendering requires a separate adapter sharing the base map's projection, zoom and viewport. This commit does not implement tile positioning or geographic coverage circles.
-
-## Manual checks after approval and push
-
-Compile using the project's usual Java setup:
-
-```sh
-javac -d target/classes $(find src -name '*.java')
-java -cp target/classes ru.miet.osmsensors.model.GeoCheck
-java -cp target/classes ru.miet.osmsensors.model.ConcurrencyCheck
-```
-
-GeoCheck throws AssertionError on failure. These checks have not been run as part of the GitHub edit. Also test the existing form and CSV scenarios: invalid geographic input previously accepted by the form is now rejected deliberately.
+Старые условные координаты следует преобразовывать только при известной исходной системе. Числа, случайно попавшие в допустимые диапазоны WGS84, сами по себе не подтверждают правильность положения.
