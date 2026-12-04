@@ -1,6 +1,6 @@
 package ru.miet.osmsensors.model;
 
-public class Co2Sensor extends Sensor {
+public final class Co2Sensor extends Sensor {
 
     public Co2Sensor(int id, double x, double y, double radius, double value, String status) {
         super(id, x, y, radius, value, status);
@@ -14,7 +14,7 @@ public class Co2Sensor extends Sensor {
     // Тревога: концентрация CO2 превышает 1000 ppm
     @Override
     public boolean isAlarm() {
-        return value > 1000.0;
+        return getValue() > 1000.0;
     }
 
     @Override

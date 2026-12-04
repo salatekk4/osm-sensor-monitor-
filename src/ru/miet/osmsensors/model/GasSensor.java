@@ -1,6 +1,6 @@
 package ru.miet.osmsensors.model;
 
-public class GasSensor extends Sensor {
+public final class GasSensor extends Sensor {
 
     public GasSensor(int id, double x, double y, double radius, double value, String status) {
         super(id, x, y, radius, value, status);
@@ -11,10 +11,10 @@ public class GasSensor extends Sensor {
         return "N2";
     }
 
-    // Тревога: концентрация азота выше 80% — опасное вытеснение кислорода
+    // Учебный порог тревоги: концентрация азота выше 80%.
     @Override
     public boolean isAlarm() {
-        return value > 80.0;
+        return getValue() > 80.0;
     }
 
     @Override

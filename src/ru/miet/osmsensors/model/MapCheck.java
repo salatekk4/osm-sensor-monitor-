@@ -8,7 +8,7 @@ public class MapCheck {
         Sensor[] arr = {
             new TemperatureSensor(1, 0, 0, 5, 20, "OK"),
             new Co2Sensor(2, 100, 50, 10, 1200, "WARNING"),
-            new GasSensor(3, 50, 100, 8, 90, "ERROR")
+            new GasSensor(3, 50, 80, 8, 90, "ERROR")
         };
         MapViewport vp = new MapViewport(800, 600, 40);
         vp.fitTo(arr);
@@ -24,6 +24,7 @@ public class MapCheck {
         if (hit == null || hit.getSensor().getId() != 2) ok = false;
         double back = vp.toWorldX(vp.toScreenX(37.5));
         if (Math.abs(back - 37.5) > 1e-9) ok = false;
-        System.out.println(ok ? "RESULT: OK" : "RESULT: FAIL");
+        if (!ok) throw new AssertionError("Проверка MapViewport не пройдена");
+        System.out.println("MapCheck: OK");
     }
 }

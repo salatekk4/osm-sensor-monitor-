@@ -8,12 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Synchronized storage with detached copies on both input and output.
- * Existing single-record methods retain support for legacy planar data.
- * Bulk validated methods enforce the WGS84 contract via SensorValidator.
- * Mutate returned objects freely; persist changes through updateById/upsert.
- */
+/** Синхронизированное хранилище с защитными копиями на входе и выходе. */
 public class SensorStorage implements SensorRepository {
     private final List<Sensor> items;
     private final int capacity;
@@ -25,22 +20,12 @@ public class SensorStorage implements SensorRepository {
     public SensorStorage(int capacity) {
         if (capacity < 0) throw new IllegalArgumentException("Negative capacity");
         this.capacity = capacity;
-        this.items = new ArrayList<>(capacity);
+        this.items = new ArrayList<>();
     }
 
     private static Sensor copy(Sensor sensor) {
         if (sensor == null) throw new IllegalArgumentException("Sensor must not be null");
         return sensor.copy();
-    }
-
-    private static Sensor validatedCopy(Sensor sensor) {
-        Sensor s = copy(sensor);
-        ValidationResult result = SensorValidator.validate(Integer.toString(s.getId()),
-                Double.toString(s.getX()), Double.toString(s.getY()),
-                Double.toString(s.getRadius()), Double.toString(s.getValue()),
-                s.getType(), s.getStatus());
-        if (!result.isValid()) throw new IllegalArgumentException(result.toMessage());
-        return s;
     }
 
     @Override
@@ -63,7 +48,7 @@ public class SensorStorage implements SensorRepository {
     public synchronized Sensor[] findByType(String type) {
         List<Sensor> result = new ArrayList<>();
         if (type != null) for (Sensor s : items)
-            if (type.equalsIgnoreCase(s.getType())) result.add(copy(s));
+            if (type.trim().equalsIgnoreCase(s.getType())) result.add(copy(s));
         return result.toArray(new Sensor[0]);
     }
 
@@ -125,6 +110,7 @@ public class SensorStorage implements SensorRepository {
     }
 
     /** Validate first; a duplicate, invalid record or full storage changes nothing. */
+    @Override
     public synchronized void addAllUnique(Collection<? extends Sensor> sensors)
             throws DuplicateSensorException, StorageFullException {
         List<Sensor> staged = stage(sensors, true);
@@ -151,7 +137,7 @@ public class SensorStorage implements SensorRepository {
         if (append) for (Sensor s : items) ids.add(s.getId());
         List<Sensor> staged = new ArrayList<>();
         for (Sensor source : sensors) {
-            Sensor s = validatedCopy(source);
+            Sensor s = copy(source);
             if (!ids.add(s.getId())) throw new DuplicateSensorException(s.getId());
             staged.add(s);
             if ((long) staged.size() + (append ? items.size() : 0) > capacity)

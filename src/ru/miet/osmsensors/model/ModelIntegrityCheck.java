@@ -55,11 +55,9 @@ public final class ModelIntegrityCheck {
         SensorStorage store = new SensorStorage(3);
         Sensor original = sensor(1);
         store.addUnique(original);
-        original.setId(9);
         original.setValue(-999);
-        check(store.getById(1).getValue() == 60 && store.findById(9) == null, "input isolation");
+        check(store.getById(1).getValue() == 60, "input isolation");
         int count = Sensor.getSensorCount();
-        store.getById(1).setId(7);
         store.findById(1).setValue(0);
         store.getAll()[0].setValue(0);
         store.findByType("T")[0].setValue(0);
@@ -73,16 +71,16 @@ public final class ModelIntegrityCheck {
         check(store.getById(1).getValue() == 70, "update isolation");
         Sensor incoming = sensor(2);
         store.upsert(incoming, 100);
-        incoming.setId(99);
+        incoming.setValue(0);
         check(store.getById(2).getValue() == 60, "upsert isolation");
         expect(DuplicateSensorException.class,
                 () -> store.replaceAllValidated(Arrays.asList(sensor(3), sensor(3))));
         expect(StorageFullException.class,
                 () -> store.replaceAllValidated(Arrays.asList(sensor(3), sensor(4), sensor(5), sensor(6))));
         Sensor invalid = sensor(4);
-        invalid.setY(91);
+        expect(IllegalArgumentException.class, () -> invalid.setY(91));
         expect(IllegalArgumentException.class,
-                () -> store.replaceAllValidated(Arrays.asList(sensor(3), invalid)));
+                () -> store.replaceAllValidated(Arrays.asList(sensor(3), null)));
         check(store.getCount() == 2 && store.getById(1).getValue() == 70, "replacement rollback");
         check(store.upsert(sensor(2), 99) == WriteResult.STALE_IGNORED, "rollback preserves timestamps");
         expect(DuplicateSensorException.class,
@@ -90,8 +88,8 @@ public final class ModelIntegrityCheck {
         check(store.findById(3) == null, "append rollback");
         Sensor three = sensor(3);
         store.replaceAllValidated(Collections.singletonList(three));
-        three.setId(8);
-        check(store.getCount() == 1 && store.getById(3) != null, "replacement isolation");
+        three.setValue(0);
+        check(store.getCount() == 1 && store.getById(3).getValue() == 60, "replacement isolation");
         store.replaceAllValidated(Collections.emptyList());
         check(store.getCount() == 0 && store.upsert(sensor(2), 0) == WriteResult.ADDED, "replacement clears timestamps");
         expect(IllegalArgumentException.class, () -> new SensorStorage(-1));
@@ -107,12 +105,10 @@ public final class ModelIntegrityCheck {
         repository.saveAll(source);
         byte[] before = Files.readAllBytes(path);
         check(repository.readAll().size() == 3, "CSV round trip");
-        SensorStorage invalid = new SensorStorage(1);
         Sensor bad = sensor(4);
-        bad.setValue(Double.NaN);
-        invalid.addUnique(bad);
-        expect(IOException.class, () -> repository.saveAll(invalid));
-        check(Arrays.equals(before, Files.readAllBytes(path)), "invalid save preserves file");
+        expect(IllegalArgumentException.class, () -> bad.setValue(Double.NaN));
+        expect(DuplicateSensorException.class, () -> repository.add(sensor(1)));
+        check(Arrays.equals(before, Files.readAllBytes(path)), "rejected update preserves file");
         SensorStorage small = new SensorStorage(1);
         small.addUnique(sensor(9));
         expect(StorageFullException.class, () -> repository.loadReplacingInto(small));

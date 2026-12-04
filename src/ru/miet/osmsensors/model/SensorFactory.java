@@ -38,8 +38,18 @@ public class SensorFactory {
         return min + random.nextDouble() * (max - min);
     }
 
+    public static Sensor createSensor(int id, double longitude, double latitude,
+                                      double radius, double value, String type, String status) {
+        return switch (SensorValidator.requireType(type)) {
+            case "T" -> new TemperatureSensor(id, longitude, latitude, radius, value, status);
+            case "CO2" -> new Co2Sensor(id, longitude, latitude, radius, value, status);
+            case "N2" -> new GasSensor(id, longitude, latitude, radius, value, status);
+            default -> throw new AssertionError(type);
+        };
+    }
+
     public Sensor createRandomSensor(int id) {
-        if (id < 0) throw new IllegalArgumentException("Negative sensor ID");
+        SensorValidator.requireId(id);
         double x = between(minLon, maxLon);
         double y = between(minLat, maxLat);
         double radius = between(minRadius, maxRadius);

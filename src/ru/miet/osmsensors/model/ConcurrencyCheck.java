@@ -57,6 +57,7 @@ public class ConcurrencyCheck {
         System.out.println("Добавлений (ADDED): " + added.get() + " (ожидалось " + IDS + ")");
         System.out.println("Коллизий по id: " + storage.getCollisionCount() + ", из них отброшено как устаревшие: " + stale.get());
         System.out.println("Исключений в потоках: " + failures.get());
-        System.out.println(ok ? "РЕЗУЛЬТАТ: OK, данные не повреждены" : "РЕЗУЛЬТАТ: ОШИБКА");
+        if (!ok) throw new AssertionError("Состояние хранилища после конкурентных записей некорректно");
+        System.out.println("ConcurrencyCheck: OK");
     }
 }

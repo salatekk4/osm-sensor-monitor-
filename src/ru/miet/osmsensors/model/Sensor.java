@@ -1,21 +1,21 @@
 package ru.miet.osmsensors.model;
 
-import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 
-public abstract class Sensor implements Cloneable {
+public abstract sealed class Sensor implements Cloneable
+        permits TemperatureSensor, Co2Sensor, GasSensor {
     private static final AtomicInteger sensorCount = new AtomicInteger();
-    protected int id;
-    protected double x, y, radius, value;
-    protected String status;
+    private final int id;
+    private double x, y, radius, value;
+    private String status;
 
-    public Sensor(int id, double x, double y, double radius, double value, String status) {
-        this.id = id;
-        this.x = x;
-        this.y = y;
-        this.radius = radius;
-        this.value = value;
-        this.status = status;
+    protected Sensor(int id, double x, double y, double radius, double value, String status) {
+        this.id = SensorValidator.requireId(id);
+        this.x = SensorValidator.requireLongitude(x);
+        this.y = SensorValidator.requireLatitude(y);
+        this.radius = SensorValidator.requireRadius(radius);
+        this.value = SensorValidator.requireValue(value);
+        this.status = SensorValidator.requireStatus(status);
         sensorCount.incrementAndGet();
     }
 
@@ -25,12 +25,12 @@ public abstract class Sensor implements Cloneable {
 
     /**
      * Detached copy preserving the concrete subtype. Current sensor fields are
-     * primitives and immutable Strings. A subclass adding mutable reference
-     * fields must override this method and copy those fields as well.
+     * primitives and immutable Strings. If the hierarchy gains mutable reference
+     * fields, copy them here as well.
      * Copying does not invoke a constructor or increment the creation counter.
-     * Callers must not mutate the source concurrently while it is being copied.
+     * The snapshot is synchronized with field updates.
      */
-    public Sensor copy() {
+    public final synchronized Sensor copy() {
         try {
             return (Sensor) super.clone();
         } catch (CloneNotSupportedException e) {
@@ -39,17 +39,16 @@ public abstract class Sensor implements Cloneable {
     }
 
     public int getId() { return id; }
-    public void setId(int id) { this.id = id; }
-    public double getX() { return x; }
-    public void setX(double x) { this.x = x; }
-    public double getY() { return y; }
-    public void setY(double y) { this.y = y; }
-    public double getRadius() { return radius; }
-    public void setRadius(double radius) { this.radius = radius; }
-    public double getValue() { return value; }
-    public void setValue(double value) { this.value = value; }
-    public String getStatus() { return status; }
-    public void setStatus(String status) { this.status = status; }
+    public synchronized double getX() { return x; }
+    public synchronized void setX(double x) { this.x = SensorValidator.requireLongitude(x); }
+    public synchronized double getY() { return y; }
+    public synchronized void setY(double y) { this.y = SensorValidator.requireLatitude(y); }
+    public synchronized double getRadius() { return radius; }
+    public synchronized void setRadius(double radius) { this.radius = SensorValidator.requireRadius(radius); }
+    public synchronized double getValue() { return value; }
+    public synchronized void setValue(double value) { this.value = SensorValidator.requireValue(value); }
+    public synchronized String getStatus() { return status; }
+    public synchronized void setStatus(String status) { this.status = SensorValidator.requireStatus(status); }
 
     @Override
     public boolean equals(Object o) {
@@ -59,10 +58,10 @@ public abstract class Sensor implements Cloneable {
     }
 
     @Override
-    public int hashCode() { return Objects.hash(id); }
+    public int hashCode() { return Integer.hashCode(id); }
 
     @Override
-    public String toString() {
+    public synchronized String toString() {
         return String.format(
             "ID: %-3d | Тип: %-3s | Позиция: (%6.2f; %6.2f) | Радиус: %5.2f | Значение: %6.2f | Статус: %-7s | Авария: %s",
             id, getType(), x, y, radius, value, status, isAlarm() ? "ДА" : "нет");

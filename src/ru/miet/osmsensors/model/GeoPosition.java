@@ -7,12 +7,8 @@ public final class GeoPosition {
     private final double longitude;
 
     public GeoPosition(double latitude, double longitude) {
-        if (!Double.isFinite(latitude) || latitude < -90 || latitude > 90)
-            throw new IllegalArgumentException("Latitude must be finite and in [-90, 90]");
-        if (!Double.isFinite(longitude) || longitude < -180 || longitude > 180)
-            throw new IllegalArgumentException("Longitude must be finite and in [-180, 180]");
-        this.latitude = latitude;
-        this.longitude = longitude;
+        this.latitude = SensorValidator.requireLatitude(latitude);
+        this.longitude = SensorValidator.requireLongitude(longitude);
     }
 
     public double getLatitude() { return latitude; }

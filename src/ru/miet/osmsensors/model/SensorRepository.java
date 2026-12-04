@@ -18,23 +18,18 @@ public interface SensorRepository {
             throws SensorNotFoundException, DuplicateSensorException;
     void deleteById(int id) throws SensorNotFoundException;
 
-    /**
-     * Validate and replace the whole set atomically, or leave it unchanged.
-     * No delete/add fallback: implementations must explicitly support atomicity.
-     * Invalid geographic data throws IllegalArgumentException.
-     */
-    default void replaceAllValidated(Collection<? extends Sensor> sensors)
-            throws DuplicateSensorException, StorageFullException {
-        throw new UnsupportedOperationException("Atomic replacement is not supported");
-    }
+    /** Adds the complete batch atomically, retaining the existing records. */
+    void addAllUnique(Collection<? extends Sensor> sensors)
+            throws DuplicateSensorException, StorageFullException;
+
+    /** Replaces the complete batch atomically. Invalid input leaves the repository unchanged. */
+    void replaceAllValidated(Collection<? extends Sensor> sensors)
+            throws DuplicateSensorException, StorageFullException;
 
     default void updateSensor(int id, String type, double x, double y,
                               double radius, double value, String status)
             throws SensorNotFoundException, DuplicateSensorException {
-        getById(id);
-        Sensor updated = SensorValidator.createSensor(Integer.toString(id),
-                Double.toString(x), Double.toString(y), Double.toString(radius),
-                Double.toString(value), type, status);
+        Sensor updated = SensorFactory.createSensor(id, x, y, radius, value, type, status);
         updateById(id, updated);
     }
 }

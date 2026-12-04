@@ -8,6 +8,7 @@ import java.util.List;
  * Масштаб единый по обеим осям, ось Y направлена вверх (как на карте).
  */
 public class MapViewport {
+    private static final double METRES_PER_DEGREE = 111_320;
     private double minX = 0, maxX = 100, minY = 0, maxY = 100;
     private int width = 800, height = 600, padding = 40;
     private double scale = 1, offsetX = 0, offsetY = 0;
@@ -43,10 +44,12 @@ public class MapViewport {
         if (sensors != null) {
             for (Sensor s : sensors) {
                 if (s == null) continue;
-                x0 = Math.min(x0, s.getX() - s.getRadius());
-                y0 = Math.min(y0, s.getY() - s.getRadius());
-                x1 = Math.max(x1, s.getX() + s.getRadius());
-                y1 = Math.max(y1, s.getY() + s.getRadius());
+                // Плоское приближение для учебной графики, радиус переводится в градусы.
+                double radius = s.getRadius() / METRES_PER_DEGREE;
+                x0 = Math.min(x0, s.getX() - radius);
+                y0 = Math.min(y0, s.getY() - radius);
+                x1 = Math.max(x1, s.getX() + radius);
+                y1 = Math.max(y1, s.getY() + radius);
             }
         }
         if (x0 == Double.MAX_VALUE) { setWorldBounds(0, 0, 100, 100); return; }
@@ -72,7 +75,7 @@ public class MapViewport {
     public int getHeight() { return height; }
 
     public SensorRenderData toRenderData(Sensor s) {
-        return new SensorRenderData(s, toScreenX(s.getX()), toScreenY(s.getY()), toScreenLength(s.getRadius()));
+        return new SensorRenderData(s, toScreenX(s.getX()), toScreenY(s.getY()), toScreenLength(s.getRadius() / METRES_PER_DEGREE));
     }
 
     public List<SensorRenderData> toRenderData(Sensor[] sensors) {

@@ -35,27 +35,17 @@ public final class SensorNetworkProtocol {
     /** Immutable reading snapshot; never retains the caller's mutable Sensor. */
     public static final class Reading {
         private final long timestamp;
-        private final int id;
-        private final String type, status;
-        private final double longitude, latitude, radius, value;
+        private final Sensor snapshot;
+
         public Reading(Sensor sensor, long timestamp) {
             if (sensor == null) throw new IllegalArgumentException("Sensor must not be null");
             if (timestamp < 0) throw new IllegalArgumentException("Negative timestamp");
-            this.id = sensor.getId();
-            this.type = sensor.getType();
-            this.longitude = sensor.getX();
-            this.latitude = sensor.getY();
-            this.radius = sensor.getRadius();
-            this.value = sensor.getValue();
-            this.status = sensor.getStatus();
+            this.snapshot = sensor.copy();
             this.timestamp = timestamp;
-            validate(id, type, longitude, latitude, radius, value, status);
         }
+
         public long getTimestamp() { return timestamp; }
-        public Sensor getSensor() {
-            return SensorValidator.createSensor(Integer.toString(id), Double.toString(longitude),
-                Double.toString(latitude), Double.toString(radius), Double.toString(value), type, status);
-        }
+        public Sensor getSensor() { return snapshot.copy(); }
     }
 
     public static final class Packet {
@@ -78,6 +68,7 @@ public final class SensorNetworkProtocol {
     public static Packet fromSensors(Sensor[] sensors, long timestamp) {
         if (sensors == null || sensors.length > MAX_RECORDS)
             throw new IllegalArgumentException("Invalid sensor count");
+        if (timestamp < 0) throw new IllegalArgumentException("Negative timestamp");
         List<Reading> records = new ArrayList<>();
         for (Sensor sensor : sensors) records.add(new Reading(sensor, timestamp));
         return new Packet(records);
@@ -87,15 +78,8 @@ public final class SensorNetworkProtocol {
     public static Packet fromFile(SensorFileRepository file, long importTimestamp)
             throws IOException, SensorFileFormatException {
         Objects.requireNonNull(file, "File repository");
-        List<Sensor> sensors = file.readAll();
+        List<Sensor> sensors = file.readRequired();
         return fromSensors(sensors.toArray(new Sensor[0]), importTimestamp);
-    }
-
-    private static void validate(int id, String type, double x, double y,
-                                 double radius, double value, String status) {
-        ValidationResult result = SensorValidator.validate(Integer.toString(id), Double.toString(x),
-            Double.toString(y), Double.toString(radius), Double.toString(value), type, status);
-        if (!result.isValid()) throw new IllegalArgumentException(result.toMessage());
     }
 
     public static long crc32(byte[] bytes) {
@@ -114,13 +98,14 @@ public final class SensorNetworkProtocol {
         body.writeInt(packet.readings.size());
         for (Reading r : packet.readings) {
             body.writeLong(r.timestamp);
-            body.writeInt(r.id);
-            body.writeUTF(r.type.trim().toUpperCase(Locale.ROOT));
-            body.writeDouble(r.longitude);
-            body.writeDouble(r.latitude);
-            body.writeDouble(r.radius);
-            body.writeDouble(r.value);
-            body.writeUTF(r.status.trim().toUpperCase(Locale.ROOT));
+            Sensor sensor = r.snapshot;
+            body.writeInt(sensor.getId());
+            body.writeUTF(sensor.getType());
+            body.writeDouble(sensor.getX());
+            body.writeDouble(sensor.getY());
+            body.writeDouble(sensor.getRadius());
+            body.writeDouble(sensor.getValue());
+            body.writeUTF(sensor.getStatus());
             if (bytes.size() > MAX_BODY_BYTES) throw new ProtocolException("Packet too large");
         }
         body.flush();
@@ -164,11 +149,10 @@ public final class SensorNetworkProtocol {
                 double longitude = body.readDouble(), latitude = body.readDouble();
                 double radius = body.readDouble(), value = body.readDouble();
                 String status = body.readUTF();
-                Sensor sensor = SensorValidator.createSensor(Integer.toString(id), Double.toString(longitude),
-                    Double.toString(latitude), Double.toString(radius), Double.toString(value), type, status);
+                Sensor sensor = SensorFactory.createSensor(id, longitude, latitude, radius, value, type, status);
                 records.add(new Reading(sensor, timestamp));
             }
-        } catch (IllegalArgumentException ex) {
+        } catch (IllegalArgumentException | EOFException | UTFDataFormatException ex) {
             throw new ProtocolException("Invalid sensor record", ex);
         }
         if (body.available() != 0) throw new ProtocolException("Trailing body bytes");

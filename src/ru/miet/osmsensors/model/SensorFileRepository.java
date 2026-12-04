@@ -9,13 +9,14 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
 /**
  * CSV: id,type,x,y,radius,value,status; x=longitude, y=latitude, radius=metres.
- * All file records use SensorValidator, including reads and writes.
+ * Parsed records use SensorValidator. Stored objects already enforce those rules.
  * Methods serialize operations through this instance, not across processes or
  * separate instances. This is a file repository, not a multi-process database.
  */
@@ -30,15 +31,13 @@ public class SensorFileRepository {
 
     public Path getFile() { return file; }
 
-    public synchronized void saveAll(SensorStorage storage) throws IOException {
+    public synchronized void saveAll(SensorRepository storage) throws IOException {
         if (storage == null) throw new IllegalArgumentException("Storage must not be null");
-        List<Sensor> sensors = new ArrayList<>();
-        for (Sensor s : storage.getAll()) sensors.add(s);
-        writeAll(sensors);
+        writeAll(Arrays.asList(storage.getAll()));
     }
 
     /** Atomic append, preserving the old loadInto meaning. Missing file is a no-op. */
-    public synchronized void loadInto(SensorStorage storage)
+    public synchronized void loadInto(SensorRepository storage)
             throws IOException, SensorFileFormatException, DuplicateSensorException, StorageFullException {
         if (storage == null) throw new IllegalArgumentException("Storage must not be null");
         storage.addAllUnique(readAll());
@@ -52,11 +51,16 @@ public class SensorFileRepository {
     public synchronized void loadReplacingInto(SensorRepository storage)
             throws IOException, SensorFileFormatException, DuplicateSensorException, StorageFullException {
         if (storage == null) throw new IllegalArgumentException("Storage must not be null");
-        storage.replaceAllValidated(readAll(false));
+        storage.replaceAllValidated(readRequired());
     }
 
     public synchronized List<Sensor> readAll() throws IOException, SensorFileFormatException {
         return readAll(true);
+    }
+
+    /** Reads an explicitly requested input file. Missing input is reported. */
+    public synchronized List<Sensor> readRequired() throws IOException, SensorFileFormatException {
+        return readAll(false);
     }
 
     private List<Sensor> readAll(boolean missingIsEmpty) throws IOException, SensorFileFormatException {
@@ -78,7 +82,7 @@ public class SensorFileRepository {
                 firstRecord = false;
                 Sensor s = parse(line, lineNumber);
                 if (!ids.add(s.getId()))
-                    throw new SensorFileFormatException(lineNumber, "Duplicate sensor ID: " + s.getId());
+                    throw new SensorFileFormatException(lineNumber, "Повторяющийся ID: " + s.getId());
                 sensors.add(s);
             }
         } catch (NoSuchFileException e) {
@@ -127,19 +131,12 @@ public class SensorFileRepository {
         Set<Integer> ids = new HashSet<>();
         for (Sensor source : sensors) {
             Sensor s = requireCopy(source);
-            try {
-                s = SensorValidator.createSensor(Integer.toString(s.getId()),
-                        Double.toString(s.getX()), Double.toString(s.getY()),
-                        Double.toString(s.getRadius()), Double.toString(s.getValue()),
-                        s.getType(), s.getStatus());
-            } catch (IllegalArgumentException e) {
-                throw new IOException("Invalid sensor data: " + e.getMessage(), e);
-            }
-            if (!ids.add(s.getId())) throw new IOException("Duplicate sensor ID: " + s.getId());
+            if (!ids.add(s.getId())) throw new IOException("Повторяющийся ID: " + s.getId());
             lines.add(s.getId() + "," + s.getType() + "," + s.getX() + "," + s.getY()
                     + "," + s.getRadius() + "," + s.getValue() + "," + s.getStatus());
         }
-        Path target = file.toAbsolutePath();
+        Path target = file.toAbsolutePath().normalize();
+        if (target.getParent() == null) throw new IOException("Ожидался путь к CSV-файлу: " + file);
         Path parent = target.getParent();
         Files.createDirectories(parent);
         Path temporary = Files.createTempFile(parent, ".sensor-", ".tmp");
@@ -153,15 +150,20 @@ public class SensorFileRepository {
                 }
             }
             Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(temporary);
+        } catch (IOException | RuntimeException e) {
+            try {
+                Files.deleteIfExists(temporary);
+            } catch (IOException cleanup) {
+                e.addSuppressed(cleanup);
+            }
+            throw e;
         }
     }
 
     private Sensor parse(String line, int lineNumber) throws SensorFileFormatException {
         String[] fields = line.split(",", -1);
         if (fields.length != 7)
-            throw new SensorFileFormatException(lineNumber, "Expected 7 fields, got " + fields.length);
+            throw new SensorFileFormatException(lineNumber, "Ожидалось 7 полей, получено " + fields.length);
         try {
             return SensorValidator.createSensor(fields[0], fields[2], fields[3],
                     fields[4], fields[5], fields[1], fields[6]);

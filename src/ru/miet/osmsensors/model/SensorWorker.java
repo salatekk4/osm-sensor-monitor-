@@ -1,6 +1,8 @@
 package ru.miet.osmsensors.model;
 
 import java.util.Random;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Фоновый источник показаний: в цикле имитирует поток данных одного датчика
@@ -16,6 +18,7 @@ public class SensorWorker implements Runnable {
     }
 
     public static final long MIN_DELAY_MS = 10;
+    private static final Logger LOG = Logger.getLogger(SensorWorker.class.getName());
 
     private final SensorStorage storage;
     private final Sensor template;
@@ -24,7 +27,7 @@ public class SensorWorker implements Runnable {
     private volatile long delayMs;
     private volatile boolean running = true;
     private volatile ReadingListener listener;
-    private volatile Thread runner;
+    private Thread runner;
 
     private double current;
 
@@ -38,8 +41,8 @@ public class SensorWorker implements Runnable {
             throw new IllegalArgumentException("storage и template не могут быть null");
         }
         this.storage = storage;
-        this.template = template;
-        this.current = template.getValue();
+        this.template = template.copy();
+        this.current = this.template.getValue();
         setDelay(delayMs);
     }
 
@@ -64,52 +67,48 @@ public class SensorWorker implements Runnable {
     }
 
     /** Просит воркер остановиться и прерывает текущий sleep. */
-    public void stop() {
+    public synchronized void stop() {
         running = false;
-        Thread t = runner;
-        if (t != null) {
-            t.interrupt();
-        }
+        if (runner != null && runner != Thread.currentThread()) runner.interrupt();
     }
 
     @Override
     public void run() {
-        runner = Thread.currentThread();
-        while (running && !Thread.currentThread().isInterrupted()) {
-            Sensor reading = nextReading();
-            WriteResult result = storage.upsert(reading, System.currentTimeMillis());
+        synchronized (this) {
+            if (!running || runner != null) return;
+            runner = Thread.currentThread();
+        }
+        try {
+            while (running && !Thread.currentThread().isInterrupted()) {
+                Sensor reading = nextReading();
+                WriteResult result = storage.upsert(reading, System.currentTimeMillis());
 
-            ReadingListener l = listener;
-            if (l != null) {
-                try {
-                    l.onReading(reading, result);
-                } catch (RuntimeException ignored) {
-                    // ошибка подписчика не должна останавливать источник данных
+                ReadingListener subscriber = listener;
+                if (subscriber != null) {
+                    try {
+                        subscriber.onReading(reading, result);
+                    } catch (RuntimeException e) {
+                        LOG.log(Level.WARNING, "Ошибка подписчика датчика " + template.getId(), e);
+                    }
                 }
+                if (running) Thread.sleep(delayMs);
             }
-
-            try {
-                Thread.sleep(delayMs);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                break;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            synchronized (this) {
+                running = false;
+                runner = null;
             }
         }
-        running = false;
     }
 
     private Sensor nextReading() {
         current += (random.nextDouble() - 0.5) * 4.0;
         double p = random.nextDouble();
-        String status = p < 0.02 ? "ERROR" : (p < 0.10 ? "WARNING" : "OK");
-        int id = template.getId();
-        double x = template.getX();
-        double y = template.getY();
-        double r = template.getRadius();
-        switch (template.getType().toUpperCase()) {
-            case "CO2": return new Co2Sensor(id, x, y, r, current, status);
-            case "N2":  return new GasSensor(id, x, y, r, current, status);
-            default:    return new TemperatureSensor(id, x, y, r, current, status);
-        }
+        Sensor reading = template.copy();
+        reading.setValue(current);
+        reading.setStatus(p < 0.02 ? "ERROR" : (p < 0.10 ? "WARNING" : "OK"));
+        return reading;
     }
 }
