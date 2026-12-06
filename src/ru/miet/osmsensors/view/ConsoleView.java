@@ -2,12 +2,11 @@ package ru.miet.osmsensors.view;
 
 import ru.miet.osmsensors.model.Sensor;
 import java.util.Scanner;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 public class ConsoleView {
 	private boolean isRoot = false;
-	private final Scanner scanner = new Scanner(System.in, StandardCharsets.UTF_8);
+	private Scanner scanner = new Scanner(System.in);
 	
     public ConsoleView() { }
     

@@ -1,6 +1,4 @@
-package ru.miet.osmsensors.view;
-
-import ru.miet.osmsensors.model.Sensor;
+package ru.miet.osmsensors.model;
 
 import javax.swing.table.AbstractTableModel;
 import java.util.ArrayList;

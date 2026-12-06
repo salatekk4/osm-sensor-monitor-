@@ -1,11 +1,12 @@
 package ru.miet.osmsensors.controller;
 
-import java.util.Arrays;
+import java.util.List;
 import java.util.Random;
 import java.io.IOException;
 
 import ru.miet.osmsensors.view.ConsoleView;
 import ru.miet.osmsensors.model.*;
+import ru.miet.osmsensors.view.AutoTests;
 
 public class AppController {
     private final SensorRepository storage;
@@ -14,6 +15,8 @@ public class AppController {
     private final SensorFileRepository fileRepository;
     private final AppConfig config;
     private boolean debugMode;
+
+    private static final int MAX_LOGIN_ATTEMPTS = 3;
 
     private static final int MENU_SHOW_ALL = 1;
     private static final int MENU_ADD = 2;
@@ -40,18 +43,18 @@ public class AppController {
     }
 
     public boolean login() {
-        for (int attempt = 1; attempt <= AppConfig.MAX_LOGIN_ATTEMPTS; attempt++) {
+        for (int attempt = 1; attempt <= MAX_LOGIN_ATTEMPTS; attempt++) {
             String login = view.readLine("Логин: ").trim();
             String password = view.readLine("Пароль: ");
 
-            if (config.checkCredentials(login, password)) {
+            if (login.equals(config.getLogin()) && password.equals(config.getPassword())) {
                 view.printMessage("Добро пожаловать - " + config.getLogin());
                 logInfo("Старт программы. Пользователь: " + config.getLogin() + ", группа: " + config.getGroup());
                 debug("Настройки: debug=" + debugMode + ", autotests=" + config.isAutotests()
                         + ", файл БД=" + fileRepository.getFile().toAbsolutePath());
                 return true;
             }
-            view.printMessage("Неверный логин или пароль. Осталось попыток: " + (AppConfig.MAX_LOGIN_ATTEMPTS - attempt));
+            view.printMessage("Неверный логин или пароль. Осталось попыток: " + (MAX_LOGIN_ATTEMPTS - attempt));
             logWarning("Неудачная попытка входа, введен логин: " + login);
         }
         view.printMessage("Вход не выполнен. Программа завершена");
@@ -59,12 +62,31 @@ public class AppController {
         return false;
     }
 
+    public boolean checkCredentials(String login, String password) {
+        if (login.equals(config.getLogin()) && password.equals(config.getPassword())) {
+            logInfo("Старт программы. Пользователь: " + config.getLogin() + ", группа: " + config.getGroup());
+            debug("Настройки: debug=" + debugMode + ", autotests=" + config.isAutotests()
+                    + ", файл БД=" + fileRepository.getFile().toAbsolutePath());
+            return true;
+        }
+        logWarning("Неудачная попытка входа, введен логин: " + login);
+        return false;
+    }
+
+    public static int getMaxLoginAttempts() {
+        return MAX_LOGIN_ATTEMPTS;
+    }
+
     public void initDefaultData(int count) {
-        try {
-            storage.replaceAllValidated(Arrays.asList(new SensorFactory(new Random()).createSensors(count)));
-        } catch (DuplicateSensorException | StorageFullException e) {
-            logger.logError(e);
-            return;
+        for (Sensor sensor: GuiController.createGeoSensors(count, new Random())) {
+            try {
+                storage.addUnique(sensor);
+            } catch (DuplicateSensorException e){
+                logger.logError(e);
+            } catch (StorageFullException e) {
+                logger.logError(e);
+                break;
+            }
         }
         String summary = "Сгенерировано датчиков: " + storage.getCount();
         view.printMessage(summary);
@@ -209,6 +231,9 @@ public class AppController {
     private void addOneSensor() {
         try {
             int id = readInt("ID: ", "ID");
+            if (id < 0) {
+                throw new InvalidSensorInputException("ID не может быть отрицательным");
+            }
             Sensor sensor = readSensorData(id);
             storage.addUnique(sensor);
 
@@ -264,7 +289,7 @@ public class AppController {
 
     private void saveToFile() {
         try {
-            fileRepository.saveAll(storage);
+            fileRepository.saveAll((SensorStorage) storage);
 
             String message = "Сохранено датчиков: " + storage.getCount()
                     + " в файл " + fileRepository.getFile();
@@ -287,6 +312,16 @@ public class AppController {
         }
     }
 
+    private void clearStorage() {
+        for (Sensor sensor: storage.getAll()) {
+            try {
+                storage.deleteById(sensor.getId());
+            } catch (SensorNotFoundException e) {
+                logger.logError(e);
+            }
+        }
+    }
+
     private void toggleDebug() {
         debugMode = !debugMode;
         view.printMessage("Режим отладки: " + (debugMode ? "включен" : "выключен"));
@@ -295,7 +330,7 @@ public class AppController {
 
     public void runAutoTests() {
         logInfo("Автотесты: запуск. Пользователь: " + config.getLogin());
-        ConsoleSelfTests tests = new ConsoleSelfTests(view, logger);
+        AutoTests tests = new AutoTests(view, logger);
         boolean allPassed = tests.runAll();
 
         String summary = allPassed ? "Автотесты: все пройдены" : "Автотесты: есть непройденные";
@@ -308,36 +343,74 @@ public class AppController {
     }
 
     private Sensor readSensorData(int id) throws InvalidSensorInputException {
-        String x = view.readLine("Долгота (X), °: ");
-        String y = view.readLine("Широта (Y), °: ");
-        String radius = view.readLine("Радиус, м: ");
-        String value = view.readLine("Значение: ");
-        String type = readType();
-        String status = view.readLine("Статус (OK, ERROR, WARNING): ");
-        try {
-            return SensorValidator.createSensor(Integer.toString(id), x, y, radius, value, type, status);
-        } catch (IllegalArgumentException e) {
-            throw new InvalidSensorInputException(e.getMessage());
+        double x = readDouble("Координата X: ", "Координата X");
+        double y = readDouble("Координата Y: ", "Координата Y");
+        double radius = readDouble("Радиус: ", "Радиус");
+        if (radius < 0) {
+            throw new InvalidSensorInputException("Радиус не может быть отрицательным");
         }
+        double value = readDouble("Значение: ", "Значение");
+        String type = readType();
+        String status = readStatus();
+        return createSensor(type, id, x, y, radius, value, status);
+    }
+
+    private Sensor createSensor(String type, int id, double x, double y, double radius, double value, String status) {
+        switch (type) {
+            case "T":
+                return new TemperatureSensor(id, x, y, radius, value, status);
+            case "CO2":
+                return new Co2Sensor(id, x, y, radius, value, status);
+            case "N2":
+                return new GasSensor(id, x, y, radius, value, status);
+            default:
+                throw new IllegalArgumentException("Неизвестный тип датчика " + type);
+        }
+    }
+
+    private double readDouble(String prompt, String fieldName) throws InvalidSensorInputException {
+        String text = view.readLine(prompt).trim().replace(",", ".");
+        double number;
+        try {
+            number = Double.parseDouble(text);
+        } catch (NumberFormatException e) {
+            throw new InvalidSensorInputException("Поле «" + fieldName + "»: ожидалось число, введено \"" + text + "\"");
+        }
+        if (Double.isNaN(number) || Double.isInfinite(number)) {
+            throw new InvalidSensorInputException("Поле «" + fieldName + "»: недопустимое значение \"" + text + "\"");
+        }
+        return number;
     }
 
     private int readInt(String prompt, String fieldName) throws InvalidSensorInputException {
-        String text = view.readLine(prompt);
+        String text = view.readLine(prompt).trim();
         try {
-            return SensorValidator.parseId(text);
-        } catch (IllegalArgumentException e) {
-            throw new InvalidSensorInputException(fieldName + ": " + e.getMessage());
+            return Integer.parseInt(text);
+        } catch (NumberFormatException e) {
+            throw new InvalidSensorInputException("Поле «" + fieldName + "»: ожидалось целое число, введено \"" + text + "\"");
         }
     }
 
-    private String readType() {
+    private String readType() throws InvalidSensorInputException {
         String choice = view.readLine("Тип (1 - температура, 2 - CO2, 3 - газ N2): ").trim();
-        return switch (choice) {
-            case "1" -> "T";
-            case "2" -> "CO2";
-            case "3" -> "N2";
-            default -> choice;
-        };
+        switch (choice) {
+            case "1":
+                return "T";
+            case "2":
+                return "CO2";
+            case "3":
+                return "N2";
+            default:
+                throw new InvalidSensorInputException("Неизвестный тип датчика: " + choice);
+        }
+    }
+
+    private String readStatus() throws InvalidSensorInputException {
+        String status = view.readLine("Статус (OK, ERROR, WARNING): ").trim().toUpperCase();
+        if (!status.equals("OK") && !status.equals("ERROR") && !status.equals("WARNING")) {
+            throw new InvalidSensorInputException("Неизвестный статус: " + status);
+        }
+        return status;
     }
 
     private void debug(String message) {

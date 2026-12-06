@@ -1,44 +1,74 @@
 package ru.miet.osmsensors.controller;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.ArrayList;
 import java.util.logging.Level;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import ru.miet.osmsensors.view.ConsoleView;
 
 public class AppLogger {
-    private static final Logger LOG = Logger.getLogger(AppLogger.class.getName());
+	private static ArrayList <Exception> errList;
+	private static Logger log;
+	private static ConsoleView view;
+	
+	static {
+		try {
+	        Files.createDirectories(Paths.get("logs"));
 
-    static {
-        try (InputStream config = AppLogger.class.getResourceAsStream("logging.properties")) {
-            if (config == null) throw new IOException("logging.properties не найден");
-            Files.createDirectories(Path.of("logs"));
-            LogManager.getLogManager().readConfiguration(config);
-        } catch (IOException | SecurityException e) {
-            System.err.println("Не удалось настроить файл журнала: " + e.getMessage());
-        }
-    }
-
-    private final AtomicInteger errors = new AtomicInteger();
-    private final ConsoleView view;
-
-    public AppLogger(ConsoleView view) {
-        this.view = view;
-    }
-
-    public void logInfo(String message) { LOG.info(message); }
-    public void logWarning(String message) { LOG.warning(message); }
-    public void logErrorMessage(String message) { LOG.severe(message); }
-
-    public void logError(Exception e) {
-        errors.incrementAndGet();
-        view.printError(e);
-        LOG.log(Level.SEVERE, e.getMessage(), e);
-    }
-
-    public int getErrorCount() { return errors.get(); }
+	        InputStream is = AppLogger.class.getResourceAsStream("logging.properties");
+	        if (is == null) {
+	        	throw new IllegalStateException("logging.properties не найден");
+	        }
+	        LogManager.getLogManager().readConfiguration(is);
+			errList = new ArrayList <Exception>();
+			log = Logger.getLogger(AppLogger.class.getName());
+	    } catch (IOException e) {
+	    	String message = (e.getMessage() != null) ? e.getMessage() : e.getClass().getSimpleName();
+	    	System.err.println(message);
+	    } catch (IllegalStateException e) {
+	    	String message = (e.getMessage() != null) ? e.getMessage() : e.getClass().getSimpleName();
+	    	System.err.println(message);
+	    }
+	}
+	
+	public AppLogger(ConsoleView view) {
+		AppLogger.view = view;
+	}
+	
+	public int addError(Exception e) {
+		errList.add(e);
+		return errList.size();
+	}
+	
+	public void logInfo(String info) {
+		log.log(Level.INFO, info);
+	}
+	
+	public void logWarning(String warning) {
+		log.log(Level.WARNING, warning);
+	}
+	
+	public void logErrorMessage(String error) {
+		log.log(Level.SEVERE, error);
+	}
+	
+	public int logError(Exception e) {
+		errList.add(e);
+		String message = (e.getMessage() != null) ? e.getMessage() : e.getClass().getSimpleName();
+		showErrorMessage(e);
+		logErrorMessage(message);
+		return errList.size();
+	}
+	
+	public int getErrorCount() {
+		return errList.size();
+	}
+	
+	public void showErrorMessage(Exception e) {
+		view.printError(e);
+	}
 }
