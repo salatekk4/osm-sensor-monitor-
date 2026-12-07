@@ -13,6 +13,10 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 import java.util.Random;
 import java.util.function.BiPredicate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import javax.swing.JCheckBox;
 
 import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
@@ -33,11 +37,12 @@ import ru.miet.osmsensors.model.*;
 import ru.miet.osmsensors.view.SensorCanvas;
 
 public class GuiController {
-    private static final int WINDOW_WIDTH = 1100;
-    private static final int WINDOW_HEIGHT = 750;
+    private static final int WINDOW_WIDTH = 1380;
+    private static final int WINDOW_HEIGHT = 800;
     private static final Integer[] COUNT_CHOICES = {50, 100, 200, 300};
     private static final int DEFAULT_COUNT = 200;
     private static final String DEFAULT_SEED = "42";
+    private static final String[] SENSOR_TYPES = {"T", "N2", "CO2"};
 
     private static final boolean GEO_MODE = false;
 
@@ -67,12 +72,20 @@ public class GuiController {
     private JLabel statusLabel;
     private JComboBox<Integer> countBox;
     private JTextField seedField;
+    private final Map<String, JCheckBox> typeLayers = new LinkedHashMap<>();
     private boolean alarmOnly = false;
+    private StreamController streamController;
+    private Sensor selectedSensor;
 
     public GuiController(SensorRepository storage, SensorFileRepository fileRepository, AppLogger logger) {
         this.storage = storage;
         this.fileRepository = fileRepository;
         this.logger = logger;
+        if (storage instanceof SensorStorage) {
+            this.streamController = new StreamController((SensorStorage) storage);
+            this.streamController.setOnDataUpdated(this::refreshCanvas);
+            this.streamController.setOnStatusChanged(msg -> statusLabel.setText(msg));
+        }
     }
 
     public void start() {
@@ -187,6 +200,27 @@ public class GuiController {
             refreshCanvas();
         });
 
+        JButton saveButton = new JButton("Сохранить");
+        styleButton(saveButton, SECONDARY_COLOR);
+        saveButton.addActionListener(e -> saveToFileQuietly());
+
+        JButton startThreadsButton = new JButton("Старт потоков");
+        styleButton(startThreadsButton, PRIMARY_COLOR);
+        startThreadsButton.addActionListener(e -> {
+            if (streamController != null) {
+                streamController.startStreams(10, 1000);
+            }
+        });
+
+        JButton stopThreadsButton = new JButton("Стоп");
+        styleButton(stopThreadsButton, ALARM_COLOR);
+        stopThreadsButton.addActionListener(e -> {
+            if (streamController != null) {
+                streamController.stopStreams();
+                refreshCanvas();
+            }
+        });
+
         countBox = new JComboBox<>(COUNT_CHOICES);
         countBox.setSelectedItem(DEFAULT_COUNT);
         seedField = new JTextField(DEFAULT_SEED, 5);
@@ -198,7 +232,10 @@ public class GuiController {
         panel.add(seedField);
         panel.add(loadButton);
         panel.add(generateButton);
+        panel.add(saveButton);
         panel.add(alarmButton);
+        panel.add(startThreadsButton);
+        panel.add(stopThreadsButton);
         return panel;
     }
 
@@ -216,7 +253,7 @@ public class GuiController {
         button.setContentAreaFilled(false);
         button.setOpaque(true);
         button.setFocusPainted(false);
-        button.setBorder(BorderFactory.createEmptyBorder(9, 18, 9, 18));
+        button.setBorder(BorderFactory.createEmptyBorder(9, 11, 9, 11));
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
         button.addMouseListener(new MouseAdapter() {
@@ -242,7 +279,25 @@ public class GuiController {
         statusLabel.setFont(STATUS_FONT);
         statusLabel.setForeground(STATUS_TEXT);
         bar.add(statusLabel, BorderLayout.WEST);
+        bar.add(createLayersPanel(), BorderLayout.EAST);
         return bar;
+    }
+
+    private JPanel createLayersPanel() {
+        JPanel layers = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
+        layers.setOpaque(false);
+        layers.add(createLayerPanel("Слои:"));
+        for (String type : SENSOR_TYPES) {
+            JCheckBox box = new JCheckBox(type, true);
+            box.setFont(STATUS_FONT);
+            box.setForeground(STATUS_TEXT);
+            box.setOpaque(false);
+            box.setFocusPainted(false);
+            box.addActionListener(e -> refreshCanvas());
+            typeLayers.put(type, box);
+            layers.add(box);
+        }
+        return layers;
     }
 
     private void loadFromFile() {
@@ -253,6 +308,24 @@ public class GuiController {
             logger.logError(e);
             statusLabel.setText("Ошибка загрузки файла: " + e.getMessage());
         }
+    }
+
+    private JLabel createLayerPanel(String text) {
+        JLabel label = new JLabel(text);
+        label.setFont(STATUS_FONT);
+        label.setForeground(STATUS_TEXT);
+        return label;
+    }
+
+    private Sensor[] filterByLayers(Sensor[] sensors) {
+        List<Sensor> result = new ArrayList<>();
+        for (Sensor sensor : sensors) {
+            JCheckBox layer = typeLayers.get(sensor.getType());
+            if (layer == null || layer.isSelected()) {
+                result.add(sensor);
+            }
+        }
+        return result.toArray(new Sensor[0]);
     }
 
     private void generateSensors() {
@@ -325,15 +398,24 @@ public class GuiController {
     }
 
     private void fitMapToSensors() {
-        canvas.fitMapToSensors();
+        if (storage.getCount() > 0) {
+            canvas.fitMapToSensors();
+        }
     }
 
     private void refreshCanvas() {
-        Sensor[] shown = alarmOnly ? storage.findAlarmSensors() : storage.getAll();
+        Sensor[] base = alarmOnly ? storage.findAlarmSensors() : storage.getAll();
+        Sensor[] shown = filterByLayers(base);
         canvas.setSensors(shown);
         canvas.repaint();
+        String streamInfo = "";
+        if (streamController != null && (streamController.isRunning() || streamController.getPacketCount() > 0)) {
+            streamInfo = "   •   пакетов: " + streamController.getPacketCount()
+                    + ", коллизий: " + streamController.getCollisionCount();
+        }
+
         statusLabel.setText("Показано датчиков: " + shown.length + " из " + storage.getCount()
-                + (alarmOnly ? "   •   только аварийные" : ""));
+                + (alarmOnly ? "   •   только аварийные" : "") + streamInfo);
     }
 
     private void clearStorage() {
@@ -345,4 +427,90 @@ public class GuiController {
             }
         }
     }
+
+    public boolean handleAddSensor(String idText, String xText, String yText, String radiusText, String valueText, String type, String status) {
+        Sensor sensor = buildValidatedSensor(idText, xText, yText, radiusText, valueText, type, status);
+        if (sensor == null) return false;
+
+        try {
+            storage.addUnique(sensor);
+            refreshCanvas();
+            statusLabel.setText("Добавлен датчик ID=" + sensor.getId());
+            return true;
+        } catch (DuplicateSensorException | StorageFullException e) {
+            logger.logError(e);
+            JOptionPane.showMessageDialog(null, e.getMessage(), "Ошибка добавления", JOptionPane.ERROR_MESSAGE);
+            return false;
+        }
+    }
+
+    public boolean handleUpdateSensor(int originalId, String idText, String xText, String yText, String radiusText, String valueText, String type, String status) {
+        Sensor updated = buildValidatedSensor(idText, xText, yText, radiusText, valueText, type, status);
+        if (updated == null) return false;
+
+        try {
+            storage.updateById(originalId, updated);
+            refreshCanvas();
+            statusLabel.setText("Обновлён датчик ID=" + updated.getId());
+            return true;
+        } catch (SensorNotFoundException | DuplicateSensorException e) {
+            logger.logError(e);
+            JOptionPane.showMessageDialog(null, e.getMessage(), "Ошибка обновления", JOptionPane.ERROR_MESSAGE);
+            return false;
+        }
+    }
+
+    public boolean handleDeleteSensor(int id) {
+        try {
+            storage.deleteById(id);
+            if (selectedSensor != null && selectedSensor.getId() == id) {
+                selectedSensor = null;
+            }
+            refreshCanvas();
+            statusLabel.setText("Удалён датчик ID=" + id);
+            return true;
+        } catch (SensorNotFoundException e) {
+            logger.logError(e);
+            JOptionPane.showMessageDialog(null, e.getMessage(), "Ошибка удаления", JOptionPane.ERROR_MESSAGE);
+            return false;
+        }
+    }
+
+    private Sensor buildValidatedSensor(String idText, String xText, String yText,
+                                        String radiusText, String valueText, String type, String status) {
+        ValidationResult res = SensorValidator.validate(idText, xText, yText, radiusText, valueText, type, status);
+        if (!res.isValid()) {
+            JOptionPane.showMessageDialog(null, res.toMessage(), "Некорректные данные", JOptionPane.WARNING_MESSAGE);
+            return null;
+        }
+        int id = Integer.parseInt(idText.trim());
+        double x = Double.parseDouble(xText.trim().replace(',', '.'));
+        double y = Double.parseDouble(yText.trim().replace(',', '.'));
+        double r = Double.parseDouble(radiusText.trim().replace(',', '.'));
+        double val = Double.parseDouble(valueText.trim().replace(',', '.'));
+
+        switch (type.trim().toUpperCase()) {
+            case "CO2":
+                return new Co2Sensor(id, x, y, r, val, status.trim().toUpperCase());
+            case "N2":
+                return new GasSensor(id, x, y, r, val, status.trim().toUpperCase());
+            default:
+                return new TemperatureSensor(id, x, y, r, val, status.trim().toUpperCase());
+        }
+    }
+
+    public Sensor getSelectedSensor() {
+        return selectedSensor;
+    }
+
+    public void selectSensorById(int id) {
+        this.selectedSensor = storage.findById(id);
+        if (selectedSensor != null) {
+            statusLabel.setText("Выбран датчик: " + selectedSensor.getType() + " #" + selectedSensor.getId());
+        }
+    }
 }
+
+
+
+
