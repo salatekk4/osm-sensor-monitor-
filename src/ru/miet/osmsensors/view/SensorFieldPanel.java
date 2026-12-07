@@ -41,38 +41,24 @@ public class SensorFieldPanel extends JPanel{
 		alarmField = new JTextField();
 		
 		idLabel = new JLabel("ID");
-		idLabel.setOpaque(false);
 		typeLabel = new JLabel("Тип");
-		typeLabel.setOpaque(false);
 		latLabel = new JLabel("Широта");
-		latLabel.setOpaque(false);
 		lonLabel = new JLabel("Долгота");
-		lonLabel.setOpaque(false);
 		radiusLabel = new JLabel("Радиус");
-		radiusLabel.setOpaque(false);
-		valueLabel = new JLabel("Значение");
-		valueLabel.setOpaque(false);
+		valueLabel = new JLabel("Знач.");
 		statusLabel = new JLabel("Статус");
-		statusLabel.setOpaque(false);
 		alarmLabel = new JLabel("Авария");
-		alarmLabel.setOpaque(false);
 		
-		add(idLabel);
-		add(typeLabel);
-		add(latLabel);
-		add(lonLabel);
-		add(radiusLabel);
-		add(valueLabel);
-		add(statusLabel);
-		add(alarmLabel);
-		add(idField);
-		add(typeField);
-		add(latField);
-		add(lonField);
-		add(radiusField);
-		add(valueField);
-		add(statusField);
-		add(alarmField);
+		JTextField[] fields = {idField, typeField, latField, lonField, radiusField, valueField, statusField, alarmField};
+		JLabel[] labels = {idLabel, typeLabel, latLabel, lonLabel, radiusLabel, valueLabel, statusLabel, alarmLabel};
+		
+		for (int i = 0; i < 8; i++) {
+			labels[i].setOpaque(false);
+			add(labels[i]);
+		}
+		for (int i = 0; i < 8; i++) {
+			add(fields[i]);
+		}
 	}
 	
 	public void setId(int value) {
@@ -108,13 +94,13 @@ public class SensorFieldPanel extends JPanel{
 	}
 	
 	public void setSensor(Sensor sensor) {
-		idField.setText(String.valueOf(sensor.getId()));
-		typeField.setText(sensor.getType());
-		latField.setText(String.format("%6.3f", sensor.getY()));
-		lonField.setText(String.format("%6.3f", sensor.getX()));
-		radiusField.setText(String.format("%5.3f", sensor.getRadius()));
-		valueField.setText(String.format("%6.3f", sensor.getValue()));
-		statusField.setText(sensor.getStatus());
-		alarmField.setText(sensor.isAlarm() ? "ДА" : "нет");
+		idField.setText((sensor != null) ? String.valueOf(sensor.getId()) : "");
+		typeField.setText((sensor != null) ? sensor.getType() : "");
+		latField.setText((sensor != null) ? String.format("%6.3f", sensor.getY()) : "");
+		lonField.setText((sensor != null) ? String.format("%6.3f", sensor.getX()) : "");
+		radiusField.setText((sensor != null) ? String.format("%5.3f", sensor.getRadius()) : "");
+		valueField.setText((sensor != null) ? String.format("%6.3f", sensor.getValue()) : "");
+		statusField.setText((sensor != null) ? sensor.getStatus() : "");
+		alarmField.setText((sensor != null) ? (sensor.isAlarm() ? "ДА" : "нет") : "");
 	}
 }

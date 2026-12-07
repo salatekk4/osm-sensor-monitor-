@@ -5,6 +5,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.*;
 import javax.swing.*;
+import javax.swing.SwingUtilities;
 import java.util.List;
 import java.util.HashSet;
 import org.jxmapviewer.JXMapViewer;
@@ -31,6 +32,8 @@ public class SensorCanvas extends JPanel {
 	private JButton changeButton;
 	private JButton deleteButton;
 	private JButton resetButton;
+	
+	private SensorInfoPanel infoPanel;
 	
 	private boolean showLabels = false;
 	
@@ -66,6 +69,9 @@ public class SensorCanvas extends JPanel {
 		
 		fieldPanel = new SensorFieldPanel();
 		
+		infoPanel = new SensorInfoPanel();
+		infoPanel.setVisible(false);
+		
 		GridBagConstraints gbc = new GridBagConstraints();
 		gbc.gridx = 0;
 		gbc.gridy = 0;
@@ -91,7 +97,6 @@ public class SensorCanvas extends JPanel {
 		gbc.weighty = 0.1;
 		tablePanel.add(fieldPanel, gbc);
 		
-		
 		layeredPane = new JLayeredPane() {
 			public Dimension getPreferredSize() {
 				return getParent().getSize();
@@ -100,10 +105,16 @@ public class SensorCanvas extends JPanel {
 			public void doLayout() {
 				mapKit.setBounds(0, 0, getWidth(), getHeight());
 				tablePanel.setBounds(getWidth()-400, 0, 400, 390);
+				SwingUtilities.invokeLater(() -> {
+					Sensor selectedSensor = infoPanel.getSensor();
+					Point2D infoPoint = (selectedSensor != null) ? mapViewer.convertGeoPositionToPoint(new org.jxmapviewer.viewer.GeoPosition(infoPanel.getSensor().getY(), infoPanel.getSensor().getX())) : new Point2D.Double(0, 0);
+					infoPanel.recalcPosition(infoPoint);
+				});
 			}
 		};
 		layeredPane.add(mapKit, JLayeredPane.DEFAULT_LAYER);
 		layeredPane.add(tablePanel, JLayeredPane.DEFAULT_LAYER+50);
+		layeredPane.add(infoPanel, JLayeredPane.DEFAULT_LAYER+50);
 		
 		add(layeredPane, BorderLayout.CENTER);
 		
@@ -143,8 +154,11 @@ public class SensorCanvas extends JPanel {
 					if (e.getPoint().distance(point) <= r) {
 						selectSensorById(sensor.getId());
 						selectSensor(sensor);
+						infoPanel.setSensor(sensor, point);
+						infoPanel.setVisible(true);
 						break;
 					}
+					else infoPanel.setVisible(false);
 				}
 			}
 		});
@@ -156,6 +170,9 @@ public class SensorCanvas extends JPanel {
 		mapKit.repaint();
 		sensorTable.setSensors(this.sensors);
 		table = new JTable(sensorTable);
+		infoPanel.setSensor(null, new Point2D.Double(0, 0));
+		infoPanel.setVisible(false);
+		fieldPanel.setSensor(null);
 	}
 	
 	public void fitMapToSensors() {
@@ -169,6 +186,7 @@ public class SensorCanvas extends JPanel {
 	public void paintComponent(Graphics g) {
 		super.paintComponent(g);
 		layeredPane.moveToFront(tablePanel);
+		layeredPane.moveToFront(infoPanel);
 	}
 	
 	public void selectSensorById(int id) {
