@@ -35,6 +35,10 @@ public class SensorCanvas extends JPanel {
 	
 	private SensorInfoPanel infoPanel;
 	
+	private PieChart pieChart;
+	private JButton graphButton;
+	private GraphPanel graphPanel;
+	
 	private boolean showLabels = false;
 	
 	
@@ -72,29 +76,43 @@ public class SensorCanvas extends JPanel {
 		infoPanel = new SensorInfoPanel();
 		infoPanel.setVisible(false);
 		
+		pieChart = new PieChart();
+		graphPanel = new GraphPanel();
+		graphButton = new JButton("Открыть графики");
+		graphButton.addMouseListener(new MouseAdapter() {
+			public void mouseClicked(MouseEvent e) {
+				if (!graphPanel.isVisible()) {
+					graphPanel.setVisible(true);
+					graphButton.setText("Закрыть графики");
+				}
+				else {
+					graphPanel.setVisible(false);
+					graphButton.setText("Открыть графики");
+				}
+			}
+		});
+		
 		GridBagConstraints gbc = new GridBagConstraints();
 		gbc.gridx = 0;
 		gbc.gridy = 0;
 		gbc.gridwidth = 4;
 		gbc.weighty = 1;
+		gbc.weightx = 1;
 		gbc.anchor = GridBagConstraints.FIRST_LINE_END;
 		tablePanel.add(scrollPane, gbc);
 		gbc.gridy = 1;
 		gbc.gridwidth = 1;
-		gbc.weighty = 0;
-		gbc.weightx = 1;
 		gbc.anchor = GridBagConstraints.CENTER;
-		tablePanel.add(addButton, gbc);
-		gbc.gridx = 1;
-		tablePanel.add(changeButton, gbc);
-		gbc.gridx = 2;
-		tablePanel.add(deleteButton, gbc);
-		gbc.gridx = 3;
-		tablePanel.add(resetButton, gbc);
+		gbc.fill = GridBagConstraints.BOTH;
+		JButton[] buttons = {addButton, changeButton, deleteButton, resetButton};
+		for (int i = 0; i < 4; i++) {
+			gbc.gridx = i;
+			tablePanel.add(buttons[i], gbc);
+		}
 		gbc.gridy = 2;
 		gbc.gridx = 0;
 		gbc.gridwidth = 4;
-		gbc.weighty = 0.1;
+		gbc.fill = GridBagConstraints.NONE;
 		tablePanel.add(fieldPanel, gbc);
 		
 		layeredPane = new JLayeredPane() {
@@ -110,11 +128,17 @@ public class SensorCanvas extends JPanel {
 					Point2D infoPoint = (selectedSensor != null) ? mapViewer.convertGeoPositionToPoint(new org.jxmapviewer.viewer.GeoPosition(infoPanel.getSensor().getY(), infoPanel.getSensor().getX())) : new Point2D.Double(0, 0);
 					infoPanel.recalcPosition(infoPoint);
 				});
+				pieChart.setBounds(getWidth()-400, tablePanel.getHeight(), 400, 200);
+				graphButton.setBounds(getWidth()-400, tablePanel.getHeight()+pieChart.getHeight(), 400, getHeight()-tablePanel.getHeight()-pieChart.getHeight());
+				graphPanel.setBounds(0, 0, getWidth()-400, getHeight());
 			}
 		};
 		layeredPane.add(mapKit, JLayeredPane.DEFAULT_LAYER);
 		layeredPane.add(tablePanel, JLayeredPane.DEFAULT_LAYER+50);
 		layeredPane.add(infoPanel, JLayeredPane.DEFAULT_LAYER+50);
+		layeredPane.add(pieChart, JLayeredPane.DEFAULT_LAYER+50);
+		layeredPane.add(graphButton, JLayeredPane.DEFAULT_LAYER+50);
+		layeredPane.add(graphPanel, JLayeredPane.DEFAULT_LAYER+50);
 		
 		add(layeredPane, BorderLayout.CENTER);
 		
@@ -173,6 +197,19 @@ public class SensorCanvas extends JPanel {
 		infoPanel.setSensor(null, new Point2D.Double(0, 0));
 		infoPanel.setVisible(false);
 		fieldPanel.setSensor(null);
+		int ok = 0;
+		int warn = 0;
+		int err = 0;
+		for (Sensor sensor: this.sensors) {
+			if (sensor.getStatus() == "OK") {
+				ok++;
+			}
+			else if (sensor.getStatus() == "WARNING") {
+				warn++;
+			}
+			else err++;
+		}
+		if (ok + warn + err != 0) pieChart.recalc(ok, warn, err);
 	}
 	
 	public void fitMapToSensors() {
@@ -187,6 +224,9 @@ public class SensorCanvas extends JPanel {
 		super.paintComponent(g);
 		layeredPane.moveToFront(tablePanel);
 		layeredPane.moveToFront(infoPanel);
+		layeredPane.moveToFront(pieChart);
+		layeredPane.moveToFront(graphButton);
+		layeredPane.moveToFront(graphPanel);
 	}
 	
 	public void selectSensorById(int id) {
