@@ -9,7 +9,6 @@ public class ValidationResult {
 
     public void add(String field, String message) { errors.putIfAbsent(field, message); }
     public boolean isValid() { return errors.isEmpty(); }
-    public Map<String, String> getErrors() { return Map.copyOf(errors); }
 
     public String toMessage() {
         StringBuilder sb = new StringBuilder();

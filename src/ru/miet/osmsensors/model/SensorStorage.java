@@ -15,8 +15,6 @@ public class SensorStorage implements SensorRepository {
     private final Map<Integer, Long> lastWrite = new HashMap<>();
     private long collisionCount;
 
-    public SensorStorage() { this(20); }
-
     public SensorStorage(int capacity) {
         if (capacity < 0) throw new IllegalArgumentException("Negative capacity");
         this.capacity = capacity;
@@ -26,16 +24,6 @@ public class SensorStorage implements SensorRepository {
     private static Sensor copy(Sensor sensor) {
         if (sensor == null) throw new IllegalArgumentException("Sensor must not be null");
         return sensor.copy();
-    }
-
-    @Override
-    public synchronized boolean add(Sensor sensor) {
-        if (sensor == null || items.size() >= capacity) return false;
-        Sensor s = copy(sensor);
-        if (indexOf(s.getId()) >= 0) return false;
-        items.add(s);
-        lastWrite.put(s.getId(), System.currentTimeMillis());
-        return true;
     }
 
     @Override

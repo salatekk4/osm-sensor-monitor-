@@ -4,8 +4,6 @@ import java.util.Collection;
 
 /** Repository contract. Returned sensors are detached from stored state. */
 public interface SensorRepository {
-    /** false for null, duplicate ID or full storage; no checked exceptions. */
-    boolean add(Sensor s);
     Sensor findById(int id);
     Sensor[] findByType(String type);
     Sensor[] getAll();
@@ -25,11 +23,4 @@ public interface SensorRepository {
     /** Replaces the complete batch atomically. Invalid input leaves the repository unchanged. */
     void replaceAllValidated(Collection<? extends Sensor> sensors)
             throws DuplicateSensorException, StorageFullException;
-
-    default void updateSensor(int id, String type, double x, double y,
-                              double radius, double value, String status)
-            throws SensorNotFoundException, DuplicateSensorException {
-        Sensor updated = SensorFactory.createSensor(id, x, y, radius, value, type, status);
-        updateById(id, updated);
-    }
 }

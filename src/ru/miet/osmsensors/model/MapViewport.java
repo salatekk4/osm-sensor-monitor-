@@ -69,10 +69,6 @@ public class MapViewport {
     public double toScreenY(double worldY) { return height - (offsetY + (worldY - minY) * scale); }
     public double toScreenLength(double worldLen) { return worldLen * scale; }
     public double toWorldX(double screenX) { return (screenX - offsetX) / scale + minX; }
-    public double toWorldY(double screenY) { return (height - screenY - offsetY) / scale + minY; }
-    public double getScale() { return scale; }
-    public int getWidth() { return width; }
-    public int getHeight() { return height; }
 
     public SensorRenderData toRenderData(Sensor s) {
         return new SensorRenderData(s, toScreenX(s.getX()), toScreenY(s.getY()), toScreenLength(s.getRadius() / METRES_PER_DEGREE));

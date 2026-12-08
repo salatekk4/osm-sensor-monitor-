@@ -11,15 +11,11 @@ import java.util.Random;
  * Запись в файл здесь не выполняется - результат возвращается вызывающему коду.
  */
 public class SensorCollectionExperiment {
-    public static final int[] SIZES = {10, 100, 1_000, 10_000, 100_000};
+    private static final int[] SIZES = {10, 100, 1_000, 10_000, 100_000};
     private static final double REMOVE_FRACTION = 0.10;
 
     private final long seed;
     private boolean warmedUp = false;
-
-    public SensorCollectionExperiment() {
-        this(System.nanoTime());
-    }
 
     /** Фиксированный seed позволяет повторить эксперимент с теми же данными. */
     public SensorCollectionExperiment(long seed) {
@@ -54,32 +50,27 @@ public class SensorCollectionExperiment {
 
     private ExperimentResult measure(String name, List<Sensor> list, int size) {
         Random random = new Random(seed + size);
-        ExperimentResult result = new ExperimentResult(name, size);
 
         // Датчики создаются заранее, чтобы создание объектов не попало в замер add
         Sensor[] sensors = new SensorFactory(random).createSensors(size);
 
-        // Добавление всех объектов
-        for (int i = 0; i < size; i++) {
-            Sensor s = sensors[i];
+        long addNanos = 0;
+        for (Sensor sensor : sensors) {
             long start = System.nanoTime();
-            list.add(s);
-            long duration = System.nanoTime() - start;
-            result.addMeasurement(new OperationMeasurement(
-                    OperationMeasurement.ADD, i, s.getId(), duration));
+            list.add(sensor);
+            addNanos += System.nanoTime() - start;
         }
 
         // Удаление 10% объектов по случайным индексам
         int removeCount = Math.max(1, (int) (size * REMOVE_FRACTION));
+        long removeNanos = 0;
         for (int i = 0; i < removeCount; i++) {
             int index = random.nextInt(list.size());
             long start = System.nanoTime();
-            Sensor removed = list.remove(index);
-            long duration = System.nanoTime() - start;
-            result.addMeasurement(new OperationMeasurement(
-                    OperationMeasurement.REMOVE, index, removed.getId(), duration));
+            list.remove(index);
+            removeNanos += System.nanoTime() - start;
         }
-        return result;
+        return new ExperimentResult(name, size, addNanos, removeNanos, removeCount);
     }
 
     /** Небольшой прогрев JIT на отбрасываемых данных, чтобы первый реальный замер был честнее. */

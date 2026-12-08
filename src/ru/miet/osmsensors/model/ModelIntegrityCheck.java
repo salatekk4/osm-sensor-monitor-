@@ -1,6 +1,5 @@
 package ru.miet.osmsensors.model;
 
-
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -63,7 +62,8 @@ public final class ModelIntegrityCheck {
         store.findByType("T")[0].setValue(0);
         store.findAlarmSensors()[0].setValue(0);
         check(store.getById(1).getValue() == 60 && Sensor.getSensorCount() == count, "output isolation and copy counter");
-        check(!store.add(sensor(1)) && store.getCount() == 1, "legacy add rejects duplicate");
+        expect(DuplicateSensorException.class, () -> store.addUnique(sensor(1)));
+        check(store.getCount() == 1, "duplicate leaves storage unchanged");
         Sensor replacement = sensor(1);
         replacement.setValue(70);
         store.updateById(1, replacement);
@@ -77,8 +77,8 @@ public final class ModelIntegrityCheck {
                 () -> store.replaceAllValidated(Arrays.asList(sensor(3), sensor(3))));
         expect(StorageFullException.class,
                 () -> store.replaceAllValidated(Arrays.asList(sensor(3), sensor(4), sensor(5), sensor(6))));
-        Sensor invalid = sensor(4);
-        expect(IllegalArgumentException.class, () -> invalid.setY(91));
+        expect(IllegalArgumentException.class,
+                () -> new TemperatureSensor(4, 37, 91, 100, 60, "OK"));
         expect(IllegalArgumentException.class,
                 () -> store.replaceAllValidated(Arrays.asList(sensor(3), null)));
         check(store.getCount() == 2 && store.getById(1).getValue() == 70, "replacement rollback");
@@ -104,11 +104,9 @@ public final class ModelIntegrityCheck {
         source.addUnique(new GasSensor(3, 37, 55, 20, 90, "ERROR"));
         repository.saveAll(source);
         byte[] before = Files.readAllBytes(path);
-        check(repository.readAll().size() == 3, "CSV round trip");
+        check(repository.readRequired().size() == 3, "CSV round trip");
         Sensor bad = sensor(4);
         expect(IllegalArgumentException.class, () -> bad.setValue(Double.NaN));
-        expect(DuplicateSensorException.class, () -> repository.add(sensor(1)));
-        check(Arrays.equals(before, Files.readAllBytes(path)), "rejected update preserves file");
         SensorStorage small = new SensorStorage(1);
         small.addUnique(sensor(9));
         expect(StorageFullException.class, () -> repository.loadReplacingInto(small));
@@ -117,6 +115,7 @@ public final class ModelIntegrityCheck {
         append.addUnique(sensor(2));
         expect(DuplicateSensorException.class, () -> repository.loadInto(append));
         check(append.getCount() == 1 && append.findById(1) == null, "CSV append rollback");
+        check(Arrays.equals(before, Files.readAllBytes(path)), "rejected import preserves file");
         SensorStorage loaded = new SensorStorage(3);
         repository.loadReplacingInto(loaded);
         check(loaded.getCount() == 3 && loaded.getById(2) instanceof Co2Sensor, "CSV replacement subtypes");
@@ -133,9 +132,10 @@ public final class ModelIntegrityCheck {
             check(loaded.getCount() == 3, "invalid CSV preserves storage");
         }
         Files.writeString(path, "\uFEFF# comment\n\n" + header + "4,t,37,55,10,20,ok\n", StandardCharsets.UTF_8);
-        check(repository.readAll().get(0).getStatus().equals("OK"), "BOM, comments and normalization");
+        check(repository.readRequired().get(0).getStatus().equals("OK"), "BOM, comments and normalization");
         Files.delete(path);
-        check(repository.readAll().isEmpty(), "legacy missing file behavior");
+        repository.loadInto(loaded);
+        check(loaded.getCount() == 3, "missing append file leaves storage unchanged");
         expect(NoSuchFileException.class, () -> repository.loadReplacingInto(loaded));
         check(loaded.getCount() == 3, "missing replacement file preserves storage");
         Files.writeString(path, header, StandardCharsets.UTF_8);

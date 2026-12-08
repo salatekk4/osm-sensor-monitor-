@@ -6,8 +6,9 @@ public abstract sealed class Sensor implements Cloneable
         permits TemperatureSensor, Co2Sensor, GasSensor {
     private static final AtomicInteger sensorCount = new AtomicInteger();
     private final int id;
-    private double x, y, radius, value;
-    private String status;
+    private final double x, y, radius;
+    private final String status;
+    private double value;
 
     protected Sensor(int id, double x, double y, double radius, double value, String status) {
         this.id = SensorValidator.requireId(id);
@@ -28,7 +29,7 @@ public abstract sealed class Sensor implements Cloneable
      * primitives and immutable Strings. If the hierarchy gains mutable reference
      * fields, copy them here as well.
      * Copying does not invoke a constructor or increment the creation counter.
-     * The snapshot is synchronized with field updates.
+     * The snapshot is synchronized with reading updates.
      */
     public final synchronized Sensor copy() {
         try {
@@ -39,16 +40,12 @@ public abstract sealed class Sensor implements Cloneable
     }
 
     public int getId() { return id; }
-    public synchronized double getX() { return x; }
-    public synchronized void setX(double x) { this.x = SensorValidator.requireLongitude(x); }
-    public synchronized double getY() { return y; }
-    public synchronized void setY(double y) { this.y = SensorValidator.requireLatitude(y); }
-    public synchronized double getRadius() { return radius; }
-    public synchronized void setRadius(double radius) { this.radius = SensorValidator.requireRadius(radius); }
+    public double getX() { return x; }
+    public double getY() { return y; }
+    public double getRadius() { return radius; }
     public synchronized double getValue() { return value; }
     public synchronized void setValue(double value) { this.value = SensorValidator.requireValue(value); }
-    public synchronized String getStatus() { return status; }
-    public synchronized void setStatus(String status) { this.status = SensorValidator.requireStatus(status); }
+    public String getStatus() { return status; }
 
     @Override
     public boolean equals(Object o) {

@@ -9,7 +9,6 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -33,14 +32,14 @@ public class SensorFileRepository {
 
     public synchronized void saveAll(SensorRepository storage) throws IOException {
         if (storage == null) throw new IllegalArgumentException("Storage must not be null");
-        writeAll(Arrays.asList(storage.getAll()));
+        writeAll(storage.getAll());
     }
 
     /** Atomic append, preserving the old loadInto meaning. Missing file is a no-op. */
     public synchronized void loadInto(SensorRepository storage)
             throws IOException, SensorFileFormatException, DuplicateSensorException, StorageFullException {
         if (storage == null) throw new IllegalArgumentException("Storage must not be null");
-        storage.addAllUnique(readAll());
+        storage.addAllUnique(readAll(true));
     }
 
     /**
@@ -52,10 +51,6 @@ public class SensorFileRepository {
             throws IOException, SensorFileFormatException, DuplicateSensorException, StorageFullException {
         if (storage == null) throw new IllegalArgumentException("Storage must not be null");
         storage.replaceAllValidated(readRequired());
-    }
-
-    public synchronized List<Sensor> readAll() throws IOException, SensorFileFormatException {
-        return readAll(true);
     }
 
     /** Reads an explicitly requested input file. Missing input is reported. */
@@ -91,46 +86,17 @@ public class SensorFileRepository {
         return sensors;
     }
 
-    public synchronized void add(Sensor sensor)
-            throws IOException, SensorFileFormatException, DuplicateSensorException {
-        Sensor s = requireCopy(sensor);
-        List<Sensor> sensors = readAll();
-        ensureIdIsFree(sensors, s.getId());
-        sensors.add(s);
-        writeAll(sensors);
-    }
-
-    public synchronized void update(int id, Sensor updatedSensor)
-            throws IOException, SensorFileFormatException, SensorNotFoundException, DuplicateSensorException {
-        Sensor updated = requireCopy(updatedSensor);
-        List<Sensor> sensors = readAll();
-        int index = indexOf(sensors, id);
-        if (index < 0) throw new SensorNotFoundException(id);
-        if (updated.getId() != id) ensureIdIsFree(sensors, updated.getId());
-        sensors.set(index, updated);
-        writeAll(sensors);
-    }
-
-    public synchronized void delete(int id)
-            throws IOException, SensorFileFormatException, SensorNotFoundException {
-        List<Sensor> sensors = readAll();
-        int index = indexOf(sensors, id);
-        if (index < 0) throw new SensorNotFoundException(id);
-        sensors.remove(index);
-        writeAll(sensors);
-    }
-
     /**
      * Write a sibling temporary file, close it, then atomically replace the target.
      * No unsafe truncate or non-atomic fallback. If ATOMIC_MOVE is unsupported,
      * saving fails with IOException rather than deliberately overwriting in place.
      * This protects replacement integrity, not durability across power failure.
      */
-    private void writeAll(List<Sensor> sensors) throws IOException {
+    private void writeAll(Sensor[] sensors) throws IOException {
         List<String> lines = new ArrayList<>();
         Set<Integer> ids = new HashSet<>();
-        for (Sensor source : sensors) {
-            Sensor s = requireCopy(source);
+        for (Sensor s : sensors) {
+            if (s == null) throw new IllegalArgumentException("Sensor must not be null");
             if (!ids.add(s.getId())) throw new IOException("Повторяющийся ID: " + s.getId());
             lines.add(s.getId() + "," + s.getType() + "," + s.getX() + "," + s.getY()
                     + "," + s.getRadius() + "," + s.getValue() + "," + s.getStatus());
@@ -170,19 +136,5 @@ public class SensorFileRepository {
         } catch (IllegalArgumentException e) {
             throw new SensorFileFormatException(lineNumber, e.getMessage(), e);
         }
-    }
-
-    private Sensor requireCopy(Sensor sensor) {
-        if (sensor == null) throw new IllegalArgumentException("Sensor must not be null");
-        return sensor.copy();
-    }
-
-    private void ensureIdIsFree(List<Sensor> sensors, int id) throws DuplicateSensorException {
-        if (indexOf(sensors, id) >= 0) throw new DuplicateSensorException(id);
-    }
-
-    private int indexOf(List<Sensor> sensors, int id) {
-        for (int i = 0; i < sensors.size(); i++) if (sensors.get(i).getId() == id) return i;
-        return -1;
     }
 }

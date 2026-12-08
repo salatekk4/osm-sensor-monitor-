@@ -16,8 +16,6 @@ public class SensorTableModel extends AbstractTableModel {
         fireTableDataChanged();
     }
 
-    public Sensor getSensorAt(int row) { return rows.get(row); }
-
     @Override public int getRowCount() { return rows.size(); }
     @Override public int getColumnCount() { return COLUMNS.length; }
     @Override public String getColumnName(int c) { return COLUMNS[c]; }
