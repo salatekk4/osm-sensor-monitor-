@@ -8,6 +8,7 @@ import javax.swing.*;
 import javax.swing.SwingUtilities;
 import java.util.List;
 import java.util.HashSet;
+import java.lang.InterruptedException;
 import org.jxmapviewer.JXMapViewer;
 import org.jxmapviewer.JXMapKit;
 import ru.miet.osmsensors.model.*;
@@ -31,13 +32,14 @@ public class SensorCanvas extends JPanel {
 	private JButton addButton;
 	private JButton changeButton;
 	private JButton deleteButton;
-	private JButton resetButton;
+	private JButton clearButton;
 	
 	private SensorInfoPanel infoPanel;
 	
 	private PieChart pieChart;
 	private JButton graphButton;
 	private GraphPanel graphPanel;
+	private Thread graphUpdater;
 	
 	private boolean showLabels = false;
 	
@@ -57,7 +59,6 @@ public class SensorCanvas extends JPanel {
 		tablePanel = new JPanel();
 		tablePanel.setLayout(new GridBagLayout());
 		tablePanel.setPreferredSize(new Dimension(400, 370));
-		tablePanel.setOpaque(false);
 		
 		scrollPane = new JScrollPane();
 		scrollPane.setPreferredSize(new Dimension(400, 300));
@@ -69,9 +70,9 @@ public class SensorCanvas extends JPanel {
 		addButton = new JButton("Добавить");
 		changeButton = new JButton("Изменить");
 		deleteButton = new JButton("Удалить");
-		resetButton = new JButton("Сброс");
-		JButton[] buttons = {addButton, changeButton, deleteButton, resetButton};
-		String[] eventNames = {"addSensor", "updateSensor", "deleteSensor", "clearSensors"};
+		clearButton = new JButton("Сброс");
+		JButton[] buttons = {addButton, changeButton, deleteButton, clearButton};
+		String[] eventNames = {"addSensor", "updateSensor", "deleteSensor", "clearForm"};
 		for (int i = 0; i < buttons.length; i++) {
 			String eventName = eventNames[i];
 			buttons[i].addActionListener(e -> firePropertyChange(eventName, null, fieldPanel.getFormData()));
@@ -83,6 +84,7 @@ public class SensorCanvas extends JPanel {
 		infoPanel.setVisible(false);
 		
 		pieChart = new PieChart();
+		
 		graphPanel = new GraphPanel();
 		graphButton = new JButton("Открыть графики");
 		graphButton.addActionListener(e -> {
@@ -95,6 +97,31 @@ public class SensorCanvas extends JPanel {
 				graphButton.setText("Открыть графики");
 			}
 		});
+		graphUpdater = new Thread() {
+			public void run() {
+				try {
+					for (;;) {
+						int ok = 0;
+						int warning = 0;
+						int error = 0;
+						for (Sensor sensor: sensors) {
+							if (sensor.getStatus().equals("OK")) {
+								ok++;
+							}
+							else if (sensor.getStatus().equals("WARNING")) {
+								warning++;
+							}
+							else error++;
+						}
+						graphPanel.update(ok, warning, error);
+						sleep(1000);
+					}
+				} catch(InterruptedException e) {
+					return;
+				}
+			}
+		};
+		graphUpdater.start();
 		
 		GridBagConstraints gbc = new GridBagConstraints();
 		gbc.gridx = 0;
@@ -124,7 +151,7 @@ public class SensorCanvas extends JPanel {
 			}
 			
 			public void doLayout() {
-				mapKit.setBounds(0, 0, getWidth(), getHeight());
+				mapKit.setBounds(0, 0, getWidth()-400, getHeight());
 				tablePanel.setBounds(getWidth()-400, 0, 400, 390);
 				SwingUtilities.invokeLater(() -> {
 					Sensor selectedSensor = infoPanel.getSensor();
