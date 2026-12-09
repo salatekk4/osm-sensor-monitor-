@@ -54,17 +54,33 @@ public class StreamController {
 
     private void runStreamLoop(long delayMs) {
         Random random = new Random();
-        while (running && !Thread.currentThread().isInterrupted()) {
-            Sensor[] all = storage.getAll();
-            if (all.length > 0) {
-                Sensor target = all[random.nextInt(all.length)];
-                Sensor updated = generateNextReading(target, random);
-                storage.upsert(updated, System.currentTimeMillis());
+        Thread worker = Thread.currentThread();
 
-                packetCount++;
+        while (true) {
+            boolean written = false;
+
+            synchronized (this) {
+                if (!running || worker.isInterrupted()) {
+                    return;
+                }
+
+                synchronized (storage) {
+                    Sensor[] all = storage.getAll();
+                    if (all.length > 0) {
+                        Sensor target = all[random.nextInt(all.length)];
+                        Sensor updated = generateNextReading(target, random);
+                        storage.upsert(updated, System.currentTimeMillis());
+                        packetCount++;
+                        written = true;
+                    }
+                }
+            }
+
+            Runnable refresh = onDataUpdated;
+            if (written && refresh != null) {
                 SwingUtilities.invokeLater(() -> {
-                    if (onDataUpdated != null) {
-                        onDataUpdated.run();
+                    if (isActiveWorker(worker)) {
+                        refresh.run();
                     }
                 });
             }
@@ -72,10 +88,14 @@ public class StreamController {
             try {
                 Thread.sleep(Math.max(10, delayMs));
             } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                break;
+                worker.interrupt();
+                return;
             }
         }
+    }
+
+    private synchronized boolean isActiveWorker(Thread worker) {
+        return threads.contains(worker);
     }
 
     private Sensor generateNextReading(Sensor target, Random random) {
@@ -98,13 +118,20 @@ public class StreamController {
         }
     }
 
-    public synchronized void stopStreams() {
+    public void stopStreams() {
+        stopStreams(true);
+    }
+
+    synchronized void stopStreams(boolean showStatus) {
         running = false;
         for (Thread thread : threads) {
             thread.interrupt();
         }
         threads.clear();
-        notifyStatus("Потоки остановлены");
+
+        if (showStatus) {
+            notifyStatus("Потоки остановлены");
+        }
     }
 
     public boolean isRunning() {
@@ -118,7 +145,7 @@ public class StreamController {
     public long getCollisionCount() {
         return storage.getCollisionCount();
     }
-    public int getActiveThreadCount() {
+    public synchronized int getActiveThreadCount() {
         int active = 0;
         for (Thread t: threads) {
             if (t.isAlive()) active++;

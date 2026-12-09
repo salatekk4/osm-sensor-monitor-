@@ -8,9 +8,13 @@ import java.awt.Font;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.GridLayout;
+import java.awt.KeyboardFocusManager;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
+import java.util.Arrays;
 import java.util.Random;
 import java.util.function.BiPredicate;
 import java.util.ArrayList;
@@ -33,6 +37,9 @@ import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 import javax.swing.event.AncestorEvent;
 import javax.swing.event.AncestorListener;
+import java.beans.PropertyChangeEvent;
+import java.beans.PropertyChangeListener;
+
 import ru.miet.osmsensors.model.*;
 import ru.miet.osmsensors.view.SensorCanvas;
 
@@ -44,14 +51,6 @@ public class GuiController {
     private static final String DEFAULT_SEED = "42";
     private static final String[] SENSOR_TYPES = {"T", "N2", "CO2"};
 
-    private static final boolean GEO_MODE = false;
-
-    private static final double MIN_LON = 35.2;
-    private static final double MAX_LON = 40.0;
-    private static final double MIN_LAT = 54.5;
-    private static final double MAX_LAT = 56.8;
-    private static final double MIN_RADIUS_M = 1000;
-    private static final double MAX_RADIUS_M = 5000;
 
     // Цвета и шрифты оформления
     private static final Color HEADER_COLOR = new Color(31, 41, 55);
@@ -76,6 +75,7 @@ public class GuiController {
     private boolean alarmOnly = false;
     private StreamController streamController;
     private Sensor selectedSensor;
+    private boolean editingSensorForm;
 
     public GuiController(SensorRepository storage, SensorFileRepository fileRepository, AppLogger logger) {
         this.storage = storage;
@@ -99,6 +99,8 @@ public class GuiController {
         frame.setLocationRelativeTo(null);
 
         canvas = new SensorCanvas();
+        canvas.addPropertyChangeListener(this::handleCanvasEvent);
+        trackFormFocus(frame);
 
         frame.add(createHeader(), BorderLayout.NORTH);
         frame.add(canvas, BorderLayout.CENTER);
@@ -302,12 +304,25 @@ public class GuiController {
 
     private void loadFromFile() {
         try {
-            fileRepository.loadReplacingInto(storage);
-            refreshCanvas();
-        } catch (IOException | SensorFileFormatException | DuplicateSensorException | StorageFullException e) {
+            List<Sensor> loaded = fileRepository.readRequired();
+            if (loaded.size() > storage.getCapacity()) {
+                throw new StorageFullException(storage.getCapacity());
+            }
+            replaceDataset(loaded);
+        } catch (IOException | SensorFileFormatException
+                 | DuplicateSensorException | StorageFullException e) {
             logger.logError(e);
             statusLabel.setText("Ошибка загрузки файла: " + e.getMessage());
         }
+    }
+
+    private void replaceDataset(List<Sensor> sensors)
+            throws DuplicateSensorException, StorageFullException {
+        if (streamController != null && streamController.isRunning()) {
+            streamController.stopStreams(false);
+        }
+        storage.replaceAllValidated(sensors);
+        resetFormAndRefresh();
     }
 
     private JLabel createLayerPanel(String text) {
@@ -343,24 +358,16 @@ public class GuiController {
         }
 
         int requested = (Integer) countBox.getSelectedItem();
-        clearStorage();
         int count = Math.min(requested, storage.getCapacity());
-        Sensor[] created = GEO_MODE
-                ? createGeoSensors(count, random)
-                : new SensorFactory(random).createSensors(count);
-        for (Sensor sensor : created) {
-            try {
-                storage.addUnique(sensor);
-            } catch (DuplicateSensorException e) {
-                logger.logError(e);
-            } catch (StorageFullException e) {
-                logger.logError(e);
-                break;
-            }
+        Sensor[] created = new SensorFactory(random).createSensors(count);
+
+        try {
+            replaceDataset(Arrays.asList(created));
+            fitMapToSensors();
+        } catch (DuplicateSensorException | StorageFullException e) {
+            logger.logError(e);
+            statusLabel.setText("Ошибка генерации: " + e.getMessage());
         }
-        refreshCanvas();
-        fitMapToSensors();
-        //saveToFileQuietly();
     }
 
     private void saveToFileQuietly() {
@@ -373,39 +380,44 @@ public class GuiController {
         }
     }
 
-    static Sensor[] createGeoSensors(int count, Random random) {
-        String[] statuses = {"OK", "WARNING", "ERROR"};
-        Sensor[] result = new Sensor[count];
-        for (int i = 0; i < count; i++) {
-            int id = i + 1;
-            double x = MIN_LON + random.nextDouble() * (MAX_LON - MIN_LON);
-            double y = MIN_LAT + random.nextDouble() * (MAX_LAT - MIN_LAT);
-            double radius = MIN_RADIUS_M + random.nextDouble() * (MAX_RADIUS_M - MIN_RADIUS_M);
-            String status = statuses[random.nextInt(statuses.length)];
-
-            switch (random.nextInt(3)) {
-                case 0:
-                    result[i] = new TemperatureSensor(id, x, y, radius, -30 + random.nextDouble() * 100, status);
-                    break;
-                case 1:
-                    result[i] = new Co2Sensor(id, x, y, radius, 300 + random.nextDouble() * 1200, status);
-                    break;
-                default:
-                    result[i] = new GasSensor(id, x, y, radius, random.nextDouble() * 100, status);
-            }
-        }
-        return result;
-    }
-
     private void fitMapToSensors() {
         if (storage.getCount() > 0) {
             canvas.fitMapToSensors();
         }
     }
 
+    private void trackFormFocus(JFrame frame) {
+        KeyboardFocusManager focusManager =
+                KeyboardFocusManager.getCurrentKeyboardFocusManager();
+
+        PropertyChangeListener listener = event -> {
+            if (event.getNewValue() instanceof JTextField field
+                    && SwingUtilities.isDescendingFrom(field, canvas)) {
+                editingSensorForm = true;
+            }
+        };
+
+        focusManager.addPropertyChangeListener("focusOwner", listener);
+        frame.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosed(WindowEvent event) {
+                focusManager.removePropertyChangeListener("focusOwner", listener);
+            }
+        });
+    }
+
+    private void resetFormAndRefresh() {
+        editingSensorForm = false;
+        refreshCanvas();
+    }
+
     private void refreshCanvas() {
+        if (editingSensorForm) {
+            return;
+        }
         Sensor[] base = alarmOnly ? storage.findAlarmSensors() : storage.getAll();
         Sensor[] shown = filterByLayers(base);
+        selectedSensor = null;
         canvas.setSensors(shown);
         canvas.repaint();
         String streamInfo = "";
@@ -418,13 +430,35 @@ public class GuiController {
                 + (alarmOnly ? "   •   только аварийные" : "") + streamInfo);
     }
 
-    private void clearStorage() {
-        for (Sensor sensor : storage.getAll()) {
-            try {
-                storage.deleteById(sensor.getId());
-            } catch (SensorNotFoundException e) {
-                logger.logError(e);
+    private void handleCanvasEvent(PropertyChangeEvent event) {
+        switch (event.getPropertyName()) {
+            case "selectSensorById" -> {
+                if (event.getNewValue() instanceof Integer id) {
+                    selectSensorById(id);
+                }
             }
+            case "addSensor" -> {
+                if (event.getNewValue() instanceof String[] data && data.length == 7) {
+                    handleAddSensor(
+                            data[0], data[3], data[2], data[4], data[5], data[1], data[6]);
+                }
+            }
+            case "updateSensor", "deleteSensor" -> {
+                if (selectedSensor == null) {
+                    statusLabel.setText("Сначала выберите датчик на карте");
+                    return;
+                }
+
+                int originalId = selectedSensor.getId();
+                if (event.getPropertyName().equals("deleteSensor")) {
+                    handleDeleteSensor(originalId);
+                } else if (event.getNewValue() instanceof String[] data && data.length == 7) {
+                    handleUpdateSensor(originalId, data[0], data[3], data[2],
+                            data[4], data[5], data[1], data[6]);
+                }
+            }
+            case "clearSensors" -> resetFormAndRefresh();
+            default -> { }
         }
     }
 
@@ -434,7 +468,7 @@ public class GuiController {
 
         try {
             storage.addUnique(sensor);
-            refreshCanvas();
+            resetFormAndRefresh();
             statusLabel.setText("Добавлен датчик ID=" + sensor.getId());
             return true;
         } catch (DuplicateSensorException | StorageFullException e) {
@@ -450,7 +484,7 @@ public class GuiController {
 
         try {
             storage.updateById(originalId, updated);
-            refreshCanvas();
+            resetFormAndRefresh();
             statusLabel.setText("Обновлён датчик ID=" + updated.getId());
             return true;
         } catch (SensorNotFoundException | DuplicateSensorException e) {
@@ -466,7 +500,7 @@ public class GuiController {
             if (selectedSensor != null && selectedSensor.getId() == id) {
                 selectedSensor = null;
             }
-            refreshCanvas();
+            resetFormAndRefresh();
             statusLabel.setText("Удалён датчик ID=" + id);
             return true;
         } catch (SensorNotFoundException e) {
@@ -506,6 +540,7 @@ public class GuiController {
     public void selectSensorById(int id) {
         this.selectedSensor = storage.findById(id);
         if (selectedSensor != null) {
+            editingSensorForm = true;
             statusLabel.setText("Выбран датчик: " + selectedSensor.getType() + " #" + selectedSensor.getId());
         }
     }

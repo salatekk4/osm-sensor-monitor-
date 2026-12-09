@@ -78,7 +78,7 @@ public class AppController {
     }
 
     public void initDefaultData(int count) {
-        for (Sensor sensor: GuiController.createGeoSensors(count, new Random())) {
+        for (Sensor sensor: new SensorFactory(new Random()).createSensors(count)) {
             try {
                 storage.addUnique(sensor);
             } catch (DuplicateSensorException e){
@@ -312,16 +312,6 @@ public class AppController {
         }
     }
 
-    private void clearStorage() {
-        for (Sensor sensor: storage.getAll()) {
-            try {
-                storage.deleteById(sensor.getId());
-            } catch (SensorNotFoundException e) {
-                logger.logError(e);
-            }
-        }
-    }
-
     private void toggleDebug() {
         debugMode = !debugMode;
         view.printMessage("Режим отладки: " + (debugMode ? "включен" : "выключен"));
@@ -343,43 +333,19 @@ public class AppController {
     }
 
     private Sensor readSensorData(int id) throws InvalidSensorInputException {
-        double x = readDouble("Координата X: ", "Координата X");
-        double y = readDouble("Координата Y: ", "Координата Y");
-        double radius = readDouble("Радиус: ", "Радиус");
-        if (radius < 0) {
-            throw new InvalidSensorInputException("Радиус не может быть отрицательным");
-        }
-        double value = readDouble("Значение: ", "Значение");
+        String longitude = view.readLine("Долгота (°): ");
+        String latitude = view.readLine("Широта (°): ");
+        String radius = view.readLine("Радиус (м): ");
+        String value = view.readLine("Значение: ");
         String type = readType();
-        String status = readStatus();
-        return createSensor(type, id, x, y, radius, value, status);
-    }
+        String status = view.readLine("Статус (OK, ERROR, WARNING): ");
 
-    private Sensor createSensor(String type, int id, double x, double y, double radius, double value, String status) {
-        switch (type) {
-            case "T":
-                return new TemperatureSensor(id, x, y, radius, value, status);
-            case "CO2":
-                return new Co2Sensor(id, x, y, radius, value, status);
-            case "N2":
-                return new GasSensor(id, x, y, radius, value, status);
-            default:
-                throw new IllegalArgumentException("Неизвестный тип датчика " + type);
-        }
-    }
-
-    private double readDouble(String prompt, String fieldName) throws InvalidSensorInputException {
-        String text = view.readLine(prompt).trim().replace(",", ".");
-        double number;
         try {
-            number = Double.parseDouble(text);
-        } catch (NumberFormatException e) {
-            throw new InvalidSensorInputException("Поле «" + fieldName + "»: ожидалось число, введено \"" + text + "\"");
+            return SensorValidator.createSensor(
+                    Integer.toString(id), longitude, latitude, radius, value, type, status);
+        } catch (IllegalArgumentException e) {
+            throw new InvalidSensorInputException(e.getMessage());
         }
-        if (Double.isNaN(number) || Double.isInfinite(number)) {
-            throw new InvalidSensorInputException("Поле «" + fieldName + "»: недопустимое значение \"" + text + "\"");
-        }
-        return number;
     }
 
     private int readInt(String prompt, String fieldName) throws InvalidSensorInputException {
@@ -405,13 +371,6 @@ public class AppController {
         }
     }
 
-    private String readStatus() throws InvalidSensorInputException {
-        String status = view.readLine("Статус (OK, ERROR, WARNING): ").trim().toUpperCase();
-        if (!status.equals("OK") && !status.equals("ERROR") && !status.equals("WARNING")) {
-            throw new InvalidSensorInputException("Неизвестный статус: " + status);
-        }
-        return status;
-    }
 
     private void debug(String message) {
         if (debugMode) {

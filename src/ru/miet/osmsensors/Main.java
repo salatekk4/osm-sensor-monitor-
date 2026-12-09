@@ -45,7 +45,7 @@ public class Main {
                     int value = Integer.parseInt(args[i + 1]);
                     i++;
                     if (value < 0) {
-                        System.out.println("--limit не может быть отрицательным, использую значение по умолчанию: " + DEFAULT_LIMIT);
+                        System.out.println("--limit должен быть неотрицательным. Это значение пропущено.");
                     } else {
                         limit = value;
                     }
