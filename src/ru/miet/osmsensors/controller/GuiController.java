@@ -457,7 +457,7 @@ public class GuiController {
                             data[4], data[5], data[1], data[6]);
                 }
             }
-            case "clearSensors" -> resetFormAndRefresh();
+            case "clearForm" -> resetFormAndRefresh();
             default -> { }
         }
     }
