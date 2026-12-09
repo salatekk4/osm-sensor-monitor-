@@ -70,6 +70,12 @@ public class SensorCanvas extends JPanel {
 		changeButton = new JButton("Изменить");
 		deleteButton = new JButton("Удалить");
 		resetButton = new JButton("Сброс");
+		JButton[] buttons = {addButton, changeButton, deleteButton, resetButton};
+		String[] eventNames = {"addSensor", "updateSensor", "deleteSensor", "clearSensors"};
+		for (int i = 0; i < buttons.length; i++) {
+			String eventName = eventNames[i];
+			buttons[i].addActionListener(e -> firePropertyChange(eventName, null, fieldPanel.getFormData()));
+		}
 		
 		fieldPanel = new SensorFieldPanel();
 		
@@ -79,16 +85,14 @@ public class SensorCanvas extends JPanel {
 		pieChart = new PieChart();
 		graphPanel = new GraphPanel();
 		graphButton = new JButton("Открыть графики");
-		graphButton.addMouseListener(new MouseAdapter() {
-			public void mouseClicked(MouseEvent e) {
-				if (!graphPanel.isVisible()) {
-					graphPanel.setVisible(true);
-					graphButton.setText("Закрыть графики");
-				}
-				else {
-					graphPanel.setVisible(false);
-					graphButton.setText("Открыть графики");
-				}
+		graphButton.addActionListener(e -> {
+			if (!graphPanel.isVisible()) {
+				graphPanel.setVisible(true);
+				graphButton.setText("Закрыть графики");
+			}
+			else {
+				graphPanel.setVisible(false);
+				graphButton.setText("Открыть графики");
 			}
 		});
 		
@@ -104,7 +108,6 @@ public class SensorCanvas extends JPanel {
 		gbc.gridwidth = 1;
 		gbc.anchor = GridBagConstraints.CENTER;
 		gbc.fill = GridBagConstraints.BOTH;
-		JButton[] buttons = {addButton, changeButton, deleteButton, resetButton};
 		for (int i = 0; i < 4; i++) {
 			gbc.gridx = i;
 			tablePanel.add(buttons[i], gbc);
@@ -176,8 +179,8 @@ public class SensorCanvas extends JPanel {
 	        		double metersPerPixel = 40075016.686 * Math.cos(Math.toRadians(sensor.getY())) / (256 * Math.pow(2, osmZoom));
 	        		double r = Math.max(sensor.getRadius() / metersPerPixel, 4);
 					if (e.getPoint().distance(point) <= r) {
-						selectSensorById(sensor.getId());
-						selectSensor(sensor);
+						firePropertyChange("selectSensorById", null, sensor.getId());
+						fieldPanel.setSensor(sensor);
 						infoPanel.setSensor(sensor, point);
 						infoPanel.setVisible(true);
 						break;
@@ -193,7 +196,6 @@ public class SensorCanvas extends JPanel {
 		showLabels = (this.sensors.length <= 40);
 		mapKit.repaint();
 		sensorTable.setSensors(this.sensors);
-		table = new JTable(sensorTable);
 		infoPanel.setSensor(null, new Point2D.Double(0, 0));
 		infoPanel.setVisible(false);
 		fieldPanel.setSensor(null);
@@ -201,10 +203,10 @@ public class SensorCanvas extends JPanel {
 		int warn = 0;
 		int err = 0;
 		for (Sensor sensor: this.sensors) {
-			if (sensor.getStatus() == "OK") {
+			if (sensor.getStatus().equals("OK")) {
 				ok++;
 			}
-			else if (sensor.getStatus() == "WARNING") {
+			else if (sensor.getStatus().equals("WARNING")) {
 				warn++;
 			}
 			else err++;
@@ -227,13 +229,5 @@ public class SensorCanvas extends JPanel {
 		layeredPane.moveToFront(pieChart);
 		layeredPane.moveToFront(graphButton);
 		layeredPane.moveToFront(graphPanel);
-	}
-	
-	public void selectSensorById(int id) {
-		
-	}
-	
-	public void selectSensor(Sensor sensor) {
-		fieldPanel.setSensor(sensor);
 	}
 }

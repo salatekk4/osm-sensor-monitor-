@@ -61,36 +61,9 @@ public class SensorFieldPanel extends JPanel{
 		}
 	}
 	
-	public void setId(int value) {
-		idField.setText(String.valueOf(value));
-	}
-	
-	public void setType(String value) {
-		typeField.setText(value);
-	}
-	
-	public void setLatitude(double value) {
-		latField.setText(String.format("%6.3f", value));
-	}
-	
-	public void setLongitude(double value) {
-		lonField.setText(String.format("%6.3f", value));
-	}
-	
-	public void setRadius(double value) {
-		radiusField.setText(String.format("%5.3f", value));
-	}
-	
-	public void setValue(double value) {
-		valueField.setText(String.format("%6.3f", value));
-	}
-	
-	public void setStatus(String value) {
-		statusField.setText(value);
-	}
-	
-	public void setAlarm(boolean value) {
-		alarmField.setText(value ? "ДА" : "нет");
+	public String[] getFormData() {
+		String[] data = {idField.getText(), typeField.getText(), latField.getText(), lonField.getText(), radiusField.getText(), valueField.getText(), statusField.getText()};
+		return data;
 	}
 	
 	public void setSensor(Sensor sensor) {
