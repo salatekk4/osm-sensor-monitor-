@@ -13,10 +13,7 @@ public class AppController {
     private final ConsoleView view;
     private final AppLogger logger;
     private final SensorFileRepository fileRepository;
-    private final AppConfig config;
     private boolean debugMode;
-
-    private static final int MAX_LOGIN_ATTEMPTS = 3;
 
     private static final int MENU_SHOW_ALL = 1;
     private static final int MENU_ADD = 2;
@@ -38,43 +35,7 @@ public class AppController {
         this.view = view;
         this.logger = logger;
         this.fileRepository = fileRepository;
-        this.config = config;
         this.debugMode = config.isDebug();
-    }
-
-    public boolean login() {
-        for (int attempt = 1; attempt <= MAX_LOGIN_ATTEMPTS; attempt++) {
-            String login = view.readLine("Логин: ").trim();
-            String password = view.readLine("Пароль: ");
-
-            if (login.equals(config.getLogin()) && password.equals(config.getPassword())) {
-                view.printMessage("Добро пожаловать - " + config.getLogin());
-                logInfo("Старт программы. Пользователь: " + config.getLogin() + ", группа: " + config.getGroup());
-                debug("Настройки: debug=" + debugMode + ", autotests=" + config.isAutotests()
-                        + ", файл БД=" + fileRepository.getFile().toAbsolutePath());
-                return true;
-            }
-            view.printMessage("Неверный логин или пароль. Осталось попыток: " + (MAX_LOGIN_ATTEMPTS - attempt));
-            logWarning("Неудачная попытка входа, введен логин: " + login);
-        }
-        view.printMessage("Вход не выполнен. Программа завершена");
-        logWarning("Вход не выполнен: исчерпаны попытки");
-        return false;
-    }
-
-    public boolean checkCredentials(String login, String password) {
-        if (login.equals(config.getLogin()) && password.equals(config.getPassword())) {
-            logInfo("Старт программы. Пользователь: " + config.getLogin() + ", группа: " + config.getGroup());
-            debug("Настройки: debug=" + debugMode + ", autotests=" + config.isAutotests()
-                    + ", файл БД=" + fileRepository.getFile().toAbsolutePath());
-            return true;
-        }
-        logWarning("Неудачная попытка входа, введен логин: " + login);
-        return false;
-    }
-
-    public static int getMaxLoginAttempts() {
-        return MAX_LOGIN_ATTEMPTS;
     }
 
     public void initDefaultData(int count) {
@@ -126,7 +87,7 @@ public class AppController {
                 case MENU_EXIT:
                     running = false;
                     view.printMessage("Выход из программы");
-                    logInfo("Завершение программы. Пользователь: " + config.getLogin());
+                    logInfo("Завершение программы");
                     break;
                 case MENU_ALARM:
                     showAlarmSensors();
@@ -150,18 +111,10 @@ public class AppController {
                     loadFromFile();
                     break;
                 case MENU_DEBUG:
-                    if (config.isRoot()) {
-                        toggleDebug();
-                    } else {
-                        view.printMessage("Неизвестный пункт");
-                    }
+                    toggleDebug();
                     break;
                 case MENU_AUTOTESTS:
-                    if (config.isRoot()) {
-                        runAutoTests();
-                    } else {
-                        view.printMessage("Неизвестный пункт");
-                    }
+                    runAutoTests();
                     break;
                 default:
                     view.printMessage("Неизвестный пункт");
@@ -319,7 +272,7 @@ public class AppController {
     }
 
     public void runAutoTests() {
-        logInfo("Автотесты: запуск. Пользователь: " + config.getLogin());
+        logInfo("Автотесты: запуск");
         AutoTests tests = new AutoTests(view, logger);
         boolean allPassed = tests.runAll();
 

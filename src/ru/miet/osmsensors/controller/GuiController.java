@@ -2,21 +2,21 @@ package ru.miet.osmsensors.controller;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.Cursor;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.awt.GridLayout;
 import java.awt.KeyboardFocusManager;
+import java.awt.Point;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
-import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 import java.util.Arrays;
 import java.util.Random;
-import java.util.function.BiPredicate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -30,18 +30,17 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JPasswordField;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
-import javax.swing.event.AncestorEvent;
-import javax.swing.event.AncestorListener;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
 
 import ru.miet.osmsensors.model.*;
 import ru.miet.osmsensors.view.SensorCanvas;
+import ru.miet.osmsensors.view.SensorFieldPanel;
+import ru.miet.osmsensors.view.SensorInfoPanel;
 
 public class GuiController {
     private static final int WINDOW_WIDTH = 1380;
@@ -112,61 +111,6 @@ public class GuiController {
         SwingUtilities.invokeLater(this::generateSensors);
     }
 
-    public static boolean askLogin(BiPredicate<String, String> check, int attempts) {
-        boolean[] success = {false};
-        try {
-            SwingUtilities.invokeAndWait(() -> success[0] = showLoginDialog(check, attempts));
-        } catch (InvocationTargetException e) {
-            Throwable cause = (e.getCause() != null) ? e.getCause() : e;
-            System.err.println("Ошибка при входе: " + cause);
-            cause.printStackTrace();
-            return false;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
-        return success[0];
-    }
-
-    private static boolean showLoginDialog(BiPredicate<String, String> check, int attempts) {
-        JTextField loginField = new JTextField(16);
-        JPasswordField passwordField = new JPasswordField(16);
-        loginField.addAncestorListener(new AncestorListener() {
-            @Override
-            public void ancestorAdded(AncestorEvent event) {
-                SwingUtilities.invokeLater(loginField::requestFocusInWindow);
-            }
-
-            @Override
-            public void ancestorRemoved(AncestorEvent event) {
-            }
-
-            @Override
-            public void ancestorMoved(AncestorEvent event) {
-            }
-        });
-        JPanel form = new JPanel(new GridLayout(0, 1, 0, 6));
-        form.add(new JLabel("Логин:"));
-        form.add(loginField);
-        form.add(new JLabel("Пароль:"));
-        form.add(passwordField);
-
-        for (int attempt = 1; attempt <= attempts; attempt++) {
-            int choice = JOptionPane.showConfirmDialog(null, form, "Вход — OSM Sensor Monitor",
-                    JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-            if (choice != JOptionPane.OK_OPTION) {
-                return false;
-            }
-            if (check.test(loginField.getText().trim(), new String(passwordField.getPassword()))) {
-                return true;
-            }
-            passwordField.setText("");
-            JOptionPane.showMessageDialog(null,
-                    "Неверный логин или пароль. Осталось попыток: " + (attempts - attempt),
-                    "Ошибка входа", JOptionPane.ERROR_MESSAGE);
-        }
-        return false;
-    }
 
     private JPanel createHeader() {
         JPanel header = new JPanel(new BorderLayout());
@@ -408,6 +352,7 @@ public class GuiController {
 
     private void resetFormAndRefresh() {
         editingSensorForm = false;
+        selectedSensor = null;
         refreshCanvas();
     }
 
@@ -417,17 +362,43 @@ public class GuiController {
         }
         Sensor[] base = alarmOnly ? storage.findAlarmSensors() : storage.getAll();
         Sensor[] shown = filterByLayers(base);
-        selectedSensor = null;
-        canvas.setSensors(shown);
-        canvas.repaint();
-        String streamInfo = "";
-        if (streamController != null && (streamController.isRunning() || streamController.getPacketCount() > 0)) {
-            streamInfo = "   •   пакетов: " + streamController.getPacketCount()
-                    + ", коллизий: " + streamController.getCollisionCount();
-        }
+        SensorInfoPanel info = selectedSensor == null
+                ? null : findCanvasComponent(canvas, SensorInfoPanel.class);
+        Point infoPosition = info != null && info.isVisible() ? info.getLocation() : null;
 
+        canvas.setSensors(shown);
+        if (selectedSensor != null) {
+            selectedSensor = storage.findById(selectedSensor.getId());
+            if (selectedSensor != null) {
+                // setSensors clears the form and card. Restore the selection during live refresh.
+                SensorFieldPanel form = findCanvasComponent(canvas, SensorFieldPanel.class);
+                if (form != null) {
+                    form.setSensor(selectedSensor);
+                }
+                if (infoPosition != null) {
+                    info.setSensor(selectedSensor, infoPosition);
+                    info.setVisible(true);
+                }
+            }
+        }
+        canvas.repaint();
         statusLabel.setText("Показано датчиков: " + shown.length + " из " + storage.getCount()
-                + (alarmOnly ? "   •   только аварийные" : "") + streamInfo);
+                + (alarmOnly ? "   •   только аварийные" : ""));
+    }
+
+    private <T extends Component> T findCanvasComponent(Container parent, Class<T> type) {
+        for (Component component : parent.getComponents()) {
+            if (type.isInstance(component)) {
+                return type.cast(component);
+            }
+            if (component instanceof Container child) {
+                T match = findCanvasComponent(child, type);
+                if (match != null) {
+                    return match;
+                }
+            }
+        }
+        return null;
     }
 
     private void handleCanvasEvent(PropertyChangeEvent event) {
@@ -457,7 +428,7 @@ public class GuiController {
                             data[4], data[5], data[1], data[6]);
                 }
             }
-            case "clearForm" -> resetFormAndRefresh();
+            case "clearForm", "clearSensors" -> resetFormAndRefresh();
             default -> { }
         }
     }
@@ -540,7 +511,6 @@ public class GuiController {
     public void selectSensorById(int id) {
         this.selectedSensor = storage.findById(id);
         if (selectedSensor != null) {
-            editingSensorForm = true;
             statusLabel.setText("Выбран датчик: " + selectedSensor.getType() + " #" + selectedSensor.getId());
         }
     }

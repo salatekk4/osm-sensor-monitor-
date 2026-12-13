@@ -77,7 +77,7 @@ public class Main {
             return;
         }
 
-        ConsoleView view = new ConsoleView(config.isRoot());
+        ConsoleView view = new ConsoleView();
 
         AppLogger logger = new AppLogger(view);
 
@@ -85,10 +85,6 @@ public class Main {
         SensorFileRepository fileRepository = new SensorFileRepository(Paths.get(config.getDbfile()));
         AppController controller = new AppController(storage, view, logger, fileRepository, config);
 
-        boolean loggedIn = guiMode ? GuiController.askLogin(controller::checkCredentials, AppController.getMaxLoginAttempts()) : controller.login();
-        if (!loggedIn) {
-            return;
-        }
 
         if (config.isAutotests()) {
             controller.runAutoTests();
