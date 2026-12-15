@@ -5,13 +5,12 @@ import java.util.Scanner;
 import java.util.List;
 
 public class ConsoleView {
-	private boolean isRoot = false;
 	private Scanner scanner = new Scanner(System.in);
 	
     public ConsoleView() { }
     
     public ConsoleView(boolean isRoot) {
-    	this.isRoot = isRoot;
+    	this();
     }
     
     public void showMenu() {
@@ -27,15 +26,9 @@ public class ConsoleView {
     			+ "9  - Удалить датчик.\n"
     			+ "10 - Сохранить датчики в файл.\n"
     			+ "11 - Загрузить датчики из файла."
-    	);
-    	if (isRoot) {
-    		System.out.println(
-    				"12 - Режим отладки (вкл/выкл).\n"
-    				+ "13 - Запустить автотесты."
-    		);
-    	}
-    	System.out.println(
-    			"0  - Выход из программы"
+    			+ "12 - Режим отладки (вкл/выкл).\n"
+    			+ "13 - Запустить автотесты."
+    			+ "0  - Выход из программы"
     	);
     }
     
