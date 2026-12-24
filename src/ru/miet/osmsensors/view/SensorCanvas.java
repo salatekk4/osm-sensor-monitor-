@@ -6,7 +6,6 @@ import java.awt.event.MouseEvent;
 import java.awt.geom.*;
 import javax.swing.*;
 import javax.swing.SwingUtilities;
-import java.util.List;
 import java.util.HashSet;
 import java.lang.InterruptedException;
 import org.jxmapviewer.JXMapViewer;
@@ -18,7 +17,6 @@ public class SensorCanvas extends JPanel {
 	private Sensor[] sensors;
 	private Sensor[] allSensors;
 	
-	private MapViewport viewport;
 	private JXMapKit mapKit;
 	private JXMapViewer mapViewer;
 	
@@ -48,7 +46,6 @@ public class SensorCanvas extends JPanel {
 	public SensorCanvas() {
 		sensors = new Sensor[0];
 		allSensors = new Sensor[0];
-		viewport = new MapViewport();
 		setLayout(new BorderLayout());
 		setBackground(Color.WHITE);
 		setPreferredSize(new Dimension(800, 600));
@@ -106,7 +103,8 @@ public class SensorCanvas extends JPanel {
 						int ok = 0;
 						int warning = 0;
 						int error = 0;
-						for (Sensor sensor: allSensors) {
+						Sensor[] currentSensors = allSensors;
+						for (Sensor sensor: currentSensors) {
 							if (sensor.getStatus().equals("OK")) {
 								ok++;
 							}
@@ -177,12 +175,7 @@ public class SensorCanvas extends JPanel {
 		mapKit.getMainMap().setOverlayPainter((g2, viewer, w, h) -> {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         	g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        	viewport.setPanelSize(getWidth(), getHeight());
-        	viewport.setPadding(40);
-        	viewport.fitTo(sensors);
-        	List<SensorRenderData> data = viewport.toRenderData(sensors);
-        	for (SensorRenderData renderData: data) {
-        		Sensor sensor = renderData.getSensor();
+        	for (Sensor sensor: sensors) {
         		Point2D point = viewer.convertGeoPositionToPoint(new org.jxmapviewer.viewer.GeoPosition(sensor.getY(), sensor.getX()));
         		double x = point.getX();
         		double y = point.getY();
@@ -190,27 +183,28 @@ public class SensorCanvas extends JPanel {
         		double metersPerPixel = 40075016.686 * Math.cos(Math.toRadians(sensor.getY())) / (256 * Math.pow(2, osmZoom));
         		double r = Math.max(sensor.getRadius() / metersPerPixel, 4);
         		Ellipse2D circle = new Ellipse2D.Double(x - r, y - r, 2*r, 2*r);
-        		g2.setColor(renderData.getFillColor());
+        		g2.setColor(SensorMapStyle.fillColorForStatus(sensor.getStatus()));
         		g2.fill(circle);
-        		g2.setColor(renderData.getColor());
+        		g2.setColor(SensorMapStyle.colorForStatus(sensor.getStatus()));
         		g2.draw(circle);
         		if (sensor.isAlarm()) {
         			g2.setColor(new Color(185, 28, 28));
         			g2.setStroke(new BasicStroke(2.0f));
         			circle = new Ellipse2D.Double(x-r-1.5, y-r-1.5, 2*r+3, 2*r+3);
         			g2.draw(circle);
-        			g2.setColor(renderData.getColor());
+        			g2.setColor(SensorMapStyle.colorForStatus(sensor.getStatus()));
         			g2.setStroke(new BasicStroke(1.0f));
         		}
         		if (showLabels) {
-        			g2.drawString(renderData.getLabel(), (int)x, (int)y);
+        			g2.drawString(sensor.getType() + "#" + sensor.getId(), (int)x, (int)y);
         		}
         	}
 		});
 		
 		mapViewer.addMouseListener(new MouseAdapter() {
 			public void mousePressed(MouseEvent e) {
-				for (Sensor sensor: sensors) {
+				for (int i = 0; i < sensors.length; i++) {
+					Sensor sensor = sensors[i];
 					Point2D point = mapViewer.convertGeoPositionToPoint(new org.jxmapviewer.viewer.GeoPosition(sensor.getY(), sensor.getX()));
 	        		int osmZoom = mapViewer.getTileFactory().getInfo().getTotalMapZoom() - mapViewer.getZoom();
 	        		double metersPerPixel = 40075016.686 * Math.cos(Math.toRadians(sensor.getY())) / (256 * Math.pow(2, osmZoom));
@@ -222,7 +216,9 @@ public class SensorCanvas extends JPanel {
 						infoPanel.setVisible(true);
 						break;
 					}
-					else infoPanel.setVisible(false);
+					else {
+						infoPanel.setVisible(false);
+					}
 				}
 			}
 		});
