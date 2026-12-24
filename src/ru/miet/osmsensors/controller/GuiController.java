@@ -360,18 +360,16 @@ public class GuiController {
     }
 
     private void refreshCanvas() {
-        Sensor[] allSensors = storage.getAll();
-        // График получает все датчики, даже пока форма редактируется.
-        canvas.putClientProperty("allSensors", allSensors);
         if (editingSensorForm) {
             return;
         }
-        Sensor[] shown = filterVisibleSensors(allSensors);
+        Sensor[] allSensors = storage.getAll();
+        Sensor[] filteredSensors = filterVisibleSensors(allSensors);
         SensorInfoPanel info = selectedSensor == null
                 ? null : findCanvasComponent(canvas, SensorInfoPanel.class);
         Point infoPosition = info != null && info.isVisible() ? info.getLocation() : null;
 
-        canvas.setSensors(shown);
+        canvas.setSensors(allSensors, filteredSensors);
         if (selectedSensor != null) {
             selectedSensor = storage.findById(selectedSensor.getId());
             if (selectedSensor != null) {
@@ -387,7 +385,7 @@ public class GuiController {
             }
         }
         canvas.repaint();
-        statusLabel.setText("Показано датчиков: " + shown.length + " из " + allSensors.length
+        statusLabel.setText("Показано датчиков: " + filteredSensors.length + " из " + allSensors.length
                 + (alarmOnly ? "   •   только аварийные" : ""));
     }
 
