@@ -16,6 +16,7 @@ import ru.miet.osmsensors.model.*;
 @SuppressWarnings("serial")
 public class SensorCanvas extends JPanel {
 	private Sensor[] sensors;
+	private Sensor[] allSensors;
 	
 	private MapViewport viewport;
 	private JXMapKit mapKit;
@@ -46,6 +47,7 @@ public class SensorCanvas extends JPanel {
 	
 	public SensorCanvas() {
 		sensors = new Sensor[0];
+		allSensors = new Sensor[0];
 		viewport = new MapViewport();
 		setLayout(new BorderLayout());
 		setBackground(Color.WHITE);
@@ -104,7 +106,7 @@ public class SensorCanvas extends JPanel {
 						int ok = 0;
 						int warning = 0;
 						int error = 0;
-						for (Sensor sensor: sensors) {
+						for (Sensor sensor: allSensors) {
 							if (sensor.getStatus().equals("OK")) {
 								ok++;
 							}
@@ -192,6 +194,14 @@ public class SensorCanvas extends JPanel {
         		g2.fill(circle);
         		g2.setColor(renderData.getColor());
         		g2.draw(circle);
+        		if (sensor.isAlarm()) {
+        			g2.setColor(new Color(185, 28, 28));
+        			g2.setStroke(new BasicStroke(2.0f));
+        			circle = new Ellipse2D.Double(x-r-1.5, y-r-1.5, 2*r+3, 2*r+3);
+        			g2.draw(circle);
+        			g2.setColor(renderData.getColor());
+        			g2.setStroke(new BasicStroke(1.0f));
+        		}
         		if (showLabels) {
         			g2.drawString(renderData.getLabel(), (int)x, (int)y);
         		}
@@ -218,7 +228,7 @@ public class SensorCanvas extends JPanel {
 		});
 	}
 	
-	public void setSensors(Sensor[] sensors) {
+	public void setSensorsCore(Sensor[] sensors) {
 		this.sensors = (sensors != null) ? sensors : new Sensor[0];
 		showLabels = (this.sensors.length <= 40);
 		mapKit.repaint();
@@ -239,6 +249,16 @@ public class SensorCanvas extends JPanel {
 			else err++;
 		}
 		if (ok + warn + err != 0) pieChart.recalc(ok, warn, err);
+	}
+	
+	public void setSensors(Sensor[] sensors) {
+		setSensorsCore(sensors);
+		allSensors = sensors;
+	}
+	
+	public void setSensors(Sensor[] allSensors, Sensor[] passedFilters) {
+		setSensorsCore(passedFilters);
+		this.allSensors = allSensors;
 	}
 	
 	public void fitMapToSensors() {
