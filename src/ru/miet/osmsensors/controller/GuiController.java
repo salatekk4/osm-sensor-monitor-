@@ -276,9 +276,12 @@ public class GuiController {
         return label;
     }
 
-    private Sensor[] filterByLayers(Sensor[] sensors) {
+    private Sensor[] filterVisibleSensors(Sensor[] sensors) {
         List<Sensor> result = new ArrayList<>();
         for (Sensor sensor : sensors) {
+            if (alarmOnly && !sensor.isAlarm()) {
+                continue;
+            }
             JCheckBox layer = typeLayers.get(sensor.getType());
             if (layer == null || layer.isSelected()) {
                 result.add(sensor);
@@ -357,11 +360,13 @@ public class GuiController {
     }
 
     private void refreshCanvas() {
+        Sensor[] allSensors = storage.getAll();
+        // График получает все датчики, даже пока форма редактируется.
+        canvas.putClientProperty("allSensors", allSensors);
         if (editingSensorForm) {
             return;
         }
-        Sensor[] base = alarmOnly ? storage.findAlarmSensors() : storage.getAll();
-        Sensor[] shown = filterByLayers(base);
+        Sensor[] shown = filterVisibleSensors(allSensors);
         SensorInfoPanel info = selectedSensor == null
                 ? null : findCanvasComponent(canvas, SensorInfoPanel.class);
         Point infoPosition = info != null && info.isVisible() ? info.getLocation() : null;
@@ -382,7 +387,7 @@ public class GuiController {
             }
         }
         canvas.repaint();
-        statusLabel.setText("Показано датчиков: " + shown.length + " из " + storage.getCount()
+        statusLabel.setText("Показано датчиков: " + shown.length + " из " + allSensors.length
                 + (alarmOnly ? "   •   только аварийные" : ""));
     }
 
